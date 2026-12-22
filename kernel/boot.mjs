@@ -2,9 +2,19 @@ import { Kernel, EmscriptenProgram } from './kernel.mjs';
 import { installCoreutils } from './coreutils.mjs';
 import { untarInto, gunzip } from './tar.mjs';
 
-// load(name) -> { factory, module: WebAssembly.Module } for ocamlrun and the programs
-// of /opam/bin; bundles: tar (or tar.gz) images of / to unpack
-export async function boot({ load, bundles = [], programs = ['dune', 'opam', 'ocamllsp', 'ocamlyacc', 'make'] }) {
+// load(name) -> { factory, module: WebAssembly.Module } for ocamlrun and the programs;
+// bundles: tar (or tar.gz) images of / to unpack
+export const programs = {
+  dune: ['/opam/bin/dune'],
+  opam: ['/opam/bin/opam'],
+  ocamllsp: ['/opam/bin/ocamllsp'],
+  ocamlyacc: ['/opam/bin/ocamlyacc'],
+  make: ['/bin/make', '/usr/bin/make'],
+  sed: ['/bin/sed', '/usr/bin/sed'],
+  gawk: ['/bin/awk', '/usr/bin/awk', '/bin/gawk', '/usr/bin/gawk'],
+};
+
+export async function boot({ load, bundles = [] }) {
   const ocamlrun = await load('ocamlrun');
   const root = await ocamlrun.factory({
     noInitialRun: true,
@@ -21,7 +31,10 @@ export async function boot({ load, bundles = [], programs = ['dune', 'opam', 'oc
     const bytes = b[0] === 0x1f && b[1] === 0x8b ? await gunzip(b) : b;
     untarInto(FS, bytes);
   }
-  for (const name of programs) k.register('/opam/bin/' + name, new LazyProgram(() => load(name)));
+  for (const [name, paths] of Object.entries(programs)) {
+    const p = new LazyProgram(() => load(name));
+    for (const path of paths) k.register(path, p);
+  }
   return k;
 }
 

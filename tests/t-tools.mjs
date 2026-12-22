@@ -18,3 +18,13 @@ for (const argv of [['make'], ['make'], ['make', 'clean'], ['make', '-j1', 'PREF
   const r = await run(k, argv, { cwd: '/work/m' });
   console.log('$', argv.join(' '), '->', r.code, r.out + r.err);
 }
+writeTree(k.rootFS, '/work/s', { 'v.txt': 'version 1.9.8\nname x\n' });
+for (const cmd of [
+  'sed -ib -e s/1.9.8/1.9.9/ v.txt && cat v.txt && ls',
+  'printf "a 1\\nb 2\\nc 3\\n" | awk \'{ s += $2 } END { print NR, s }\'',
+  'echo hello world | sed -n "s/\\(hello\\) \\(.*\\)/\\2 \\1/p"',
+  'awk -F: \'{ print $1 }\' /work/s/v.txt | sed 1q',
+]) {
+  const r = await run(k, ['sh', '-c', cmd], { cwd: '/work/s' });
+  console.log('$', cmd, '->', r.code, r.out + r.err);
+}

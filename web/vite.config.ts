@@ -12,6 +12,8 @@ const programs: Record<string, string> = {
   ocamllsp: "lsp-wasm/out",
   ocamlyacc: "tools/out",
   make: "tools/out",
+  sed: "tools/out",
+  gawk: "tools/out",
 };
 const assets: Record<string, string> = { "bundle/base.tar.gz": "out/bundle/base.tar.gz" };
 for (const [name, dir] of Object.entries(programs))
