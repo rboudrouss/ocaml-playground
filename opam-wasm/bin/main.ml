@@ -299,7 +299,7 @@ let global_var = function
   | "opam-version" -> Some (S (OpamVersion.to_string OpamVersion.current))
   | "sys-ocaml-version" | "ocaml:version" | "ocaml:compiler" -> Some (S ocaml_version)
   | "ocaml:native" | "ocaml:native-dynlink" | "ocaml:native-tools" -> Some (B false)
-  | "ocaml:preinstalled" -> Some (B true)
+  | "ocaml:preinstalled" -> Some (B false)
   | "jobs" -> Some (S jobs)
   | "make" -> Some (S "make")
   | "switch" -> Some (S "default")
@@ -380,13 +380,35 @@ let solve requests =
         | None -> m)
       OpamPackage.Name.Map.empty requests
   in
-  let ctx = Opam_0install.Dir_context.create ~pins ~constraints ~env:solver_env packages_dir in
-  match Solver.solve ctx (List.map fst requests) with
-  | Ok sel -> Solver.packages_of_result sel, inst
+  let run constraints =
+    let ctx = Opam_0install.Dir_context.create ~pins ~constraints ~env:solver_env packages_dir in
+    Solver.solve ctx (List.map fst requests) |> Result.map Solver.packages_of_result
+  in
+  let avoided p =
+    (not (OpamPackage.Name.Map.mem (OpamPackage.name p) constraints))
+    && (not (List.mem_assoc p inst))
+    && OpamFile.OPAM.has_flag Pkgflag_AvoidVersion
+         (OpamFile.OPAM.read (OpamFile.make (OpamFilename.of_string (opam_of_repo p))))
+  in
+  let rec prefer constraints pkgs =
+    match List.find_opt avoided pkgs with
+    | None -> pkgs
+    | Some p ->
+      let c = OpamPackage.Name.Map.add (OpamPackage.name p) (`Neq, OpamPackage.version p) constraints in
+      (match run c with
+       | Ok pkgs' -> prefer c pkgs'
+       | Error _ -> pkgs)
+  in
+  match run constraints with
+  | Ok pkgs -> prefer constraints pkgs, inst
   | Error d -> fail "no solution:\n%s" (Solver.diagnostics d)
 
 let deps_formula versions pkg opam =
-  let env = package_env ~versions ~self:pkg ~build_dir:"" in
+  let env fv =
+    match OpamVariable.Full.scope fv, OpamVariable.(to_string (Full.variable fv)) with
+    | Global, ("build" | "post" | "test" | "doc" | "dev" | "dev-setup") -> None
+    | _ -> package_env ~versions ~self:pkg ~build_dir:"" fv
+  in
   OpamFormula.ands [ OpamFile.OPAM.depends opam; OpamFile.OPAM.depopts opam ]
   |> OpamFilter.partial_filter_formula env
   |> OpamFilter.filter_deps ~build:true ~post:false ~test:false ~doc:false ~dev:false ~dev_setup:false
