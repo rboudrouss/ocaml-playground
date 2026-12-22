@@ -1,0 +1,168 @@
+// Open file descriptions shared by processes: pipes, sinks, sources, files
+
+export const E = {
+  EAGAIN: 6, EBADF: 8, ECHILD: 12, EINVAL: 28, ENOENT: 44, ENOEXEC: 45, ENOSYS: 52,
+  EPIPE: 64, ESPIPE: 70, ESRCH: 71, EACCES: 2, EISDIR: 31,
+};
+export const POLLIN = 1, POLLOUT = 4, POLLHUP = 16;
+const O_CREAT = 64, O_EXCL = 128, O_TRUNC = 512;
+
+const encoder = new TextEncoder();
+
+// The ends of what a file descriptor may refer to, besides files:
+// reference counted across processes.
+export class End {
+  constructor() { this.refs = 0; }
+  ref() { this.refs++; }
+  unref() { if (--this.refs === 0) this.released(); }
+  released() {}
+  canRead() { return false; }
+  canWrite() { return false; }
+  // null: would block
+  read(len) { throw E.EBADF; }
+  write(bytes) { throw E.EBADF; }
+  readBlocks() { return false; }
+  pollMask() { return 0; }
+}
+
+export class Pipe {
+  constructor(kernel) {
+    this.kernel = kernel;
+    this.chunks = [];
+    this.size = 0;
+    this.readers = 0;
+    this.writers = 0;
+  }
+  take(len) {
+    const out = new Uint8Array(Math.min(len, this.size));
+    let n = 0;
+    while (n < out.length) {
+      const c = this.chunks[0];
+      const k = Math.min(c.length, out.length - n);
+      out.set(c.subarray(0, k), n);
+      n += k;
+      if (k === c.length) this.chunks.shift();
+      else this.chunks[0] = c.subarray(k);
+    }
+    this.size -= n;
+    return out;
+  }
+}
+
+export class PipeReadEnd extends End {
+  constructor(pipe) { super(); this.pipe = pipe; pipe.readers++; }
+  released() { this.pipe.readers--; this.pipe.kernel.changed(); }
+  canRead() { return true; }
+  read(len) {
+    if (this.pipe.size > 0) {
+      const b = this.pipe.take(len);
+      this.pipe.kernel.changed();
+      return b;
+    }
+    return this.pipe.writers > 0 ? null : new Uint8Array(0);
+  }
+  readBlocks() { return this.pipe.size === 0 && this.pipe.writers > 0; }
+  pollMask() { return (this.pipe.size > 0 ? POLLIN : 0) | (this.pipe.writers === 0 ? POLLIN | POLLHUP : 0); }
+}
+
+export class PipeWriteEnd extends End {
+  constructor(pipe) { super(); this.pipe = pipe; pipe.writers++; }
+  released() { this.pipe.writers--; this.pipe.kernel.changed(); }
+  canWrite() { return true; }
+  write(bytes) {
+    if (this.pipe.readers === 0) throw E.EPIPE;
+    if (bytes.length) {
+      this.pipe.chunks.push(bytes.slice());
+      this.pipe.size += bytes.length;
+      this.pipe.kernel.changed();
+    }
+    return bytes.length;
+  }
+  pollMask() { return POLLOUT; }
+}
+
+// output to a callback (a terminal, a log)
+export class SinkEnd extends End {
+  constructor(onData) { super(); this.onData = onData; }
+  canWrite() { return true; }
+  write(bytes) { this.onData(bytes.slice()); return bytes.length; }
+  pollMask() { return POLLOUT; }
+}
+
+// input fed by the page: push() data, close() at the end
+export class SourceEnd extends End {
+  constructor(kernel, data) {
+    super();
+    this.kernel = kernel;
+    this.chunks = [];
+    this.size = 0;
+    this.closed = false;
+    if (data !== undefined) { this.push(data); this.close(); }
+  }
+  push(data) {
+    const b = typeof data === 'string' ? encoder.encode(data) : data;
+    if (b.length) { this.chunks.push(b); this.size += b.length; }
+    this.kernel.changed();
+  }
+  close() { this.closed = true; this.kernel.changed(); }
+  canRead() { return true; }
+  read(len) {
+    if (this.size > 0) return Pipe.prototype.take.call(this, len);
+    return this.closed ? new Uint8Array(0) : null;
+  }
+  readBlocks() { return this.size === 0 && !this.closed; }
+  pollMask() { return this.size > 0 || this.closed ? POLLIN : 0; }
+}
+
+export class FileEnd extends End {
+  constructor(FS, { path, flags, position }) {
+    super();
+    this.FS = FS;
+    try {
+      this.stream = FS.open(path, flags & ~(O_CREAT | O_TRUNC | O_EXCL));
+      if (position) this.stream.position = position;
+    } catch (e) {
+      this.stream = null;
+    }
+  }
+  canRead() { return !!this.stream; }
+  canWrite() { return !!this.stream; }
+  read(len) {
+    const b = new Uint8Array(len);
+    const n = this.FS.read(this.stream, b, 0, len);
+    return b.subarray(0, n);
+  }
+  write(bytes) { return this.FS.write(this.stream, bytes, 0, bytes.length); }
+  close() { if (this.stream) { this.FS.close(this.stream); this.stream = null; } }
+}
+
+export function concat(chunks) {
+  let n = 0;
+  for (const c of chunks) n += c.length;
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
+}
+
+// a pipe whose two ends are held once by their creator
+export class PipeEnds {
+  constructor(kernel) {
+    const p = new Pipe(kernel);
+    this.r = new PipeReadEnd(p);
+    this.w = new PipeWriteEnd(p);
+    this.r.ref();
+    this.w.ref();
+    this.rHeld = this.wHeld = true;
+  }
+  dropReader() { if (this.rHeld) { this.rHeld = false; this.r.unref(); } }
+  dropWriter() { if (this.wHeld) { this.wHeld = false; this.w.unref(); } }
+}
+
+// an end for a stdio description ({end} or {path, flags, position}),
+// done() when finished with it
+export function descEnd(FS, d) {
+  if (d.end) return { read: (n) => d.end.read(n), write: (b) => d.end.write(b), done() {} };
+  const f = new FileEnd(FS, d);
+  return { read: (n) => (f.stream ? f.read(n) : new Uint8Array(0)), write: (b) => (f.stream ? f.write(b) : b.length), done: () => f.close() };
+}

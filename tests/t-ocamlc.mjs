@@ -1,0 +1,16 @@
+import { makeKernel, copyIn, run, prefix } from './node-env.mjs';
+const k = await makeKernel();
+const FS = k.rootFS;
+const lib = prefix + '/lib/ocaml';
+copyIn(FS, lib, '/opam/lib/ocaml', (p) => !p.includes('compiler-libs') && !p.endsWith('.a') && !p.endsWith('.cmx') && !p.endsWith('.cmxa') && !p.endsWith('.ml') && !p.endsWith('.cmt') && !p.endsWith('.cmti'));
+for (const t of ['ocamlc', 'ocamldep', 'ocamllex']) copyIn(FS, `${prefix}/bin/${t}.byte`, `/opam/bin/${t}`);
+FS.mkdirTree('/work/hello');
+FS.writeFile('/work/hello/hello.ml', 'let () = Printf.printf "hello %d\\n" (List.length [1;2;3]); print_string (input_line stdin)\n');
+FS.writeFile('/work/hello/sub.ml', 'let () = let ic = Unix.open_process_in "ocamlc -version" in print_endline ("child says " ^ input_line ic); ignore (Unix.close_process_in ic); exit (Sys.command "ocamlc -vnum > v.txt")\n');
+let t = Date.now();
+console.log(await run(k, ['ocamlc', 'hello.ml', '-o', 'hello.bc'], { cwd: '/work/hello' }), Date.now() - t, 'ms');
+t = Date.now();
+console.log(await run(k, ['./hello.bc'], { cwd: '/work/hello', input: 'from stdin\n' }), Date.now() - t, 'ms');
+console.log(await run(k, ['ocamlc', '-I', '+unix', 'unix.cma', 'sub.ml', '-o', 'sub.bc'], { cwd: '/work/hello' }));
+console.log(await run(k, ['./sub.bc'], { cwd: '/work/hello' }));
+console.log(await run(k, ['sh', '-c', 'cat v.txt; echo "a b" | tr a-z A-Z; for f in *.ml; do echo "f=$f"; done; x=$(ocamlc -version); echo "x=$x"; test -f v.txt && echo yes || echo no; false || echo $?'], { cwd: '/work/hello' }));
