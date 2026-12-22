@@ -89,6 +89,7 @@ function lexWord(src, i) {
   const n = src.length;
   while (i < n && !' \t\n;&|<>()'.includes(src[i])) {
     const c = src[i];
+    if (c === '\\' && src[i + 1] === '\n') { i += 2; continue; }
     if (c === '\\') { flush(); parts.push({ lit: src[i + 1] ?? '', quoted: true }); i += 2; continue; }
     if (c === "'") {
       flush();
@@ -194,7 +195,9 @@ class Parser {
     this.skipNl();
     while (this.i < this.t.length && !stop()) {
       if (this.isOp(')') || this.isOp(';;')) break;
+      const start = this.i;
       const ao = this.andOr();
+      if (this.i === start) throw new Error(`syntax error near '${this.peek().op ?? this.peek().word?.map((p) => p.lit).join('') ?? ''}'`);
       let bg = false;
       if (this.isOp('&')) { bg = true; this.i++; }
       else if (this.isOp(';') || this.isOp('\n')) this.i++;
