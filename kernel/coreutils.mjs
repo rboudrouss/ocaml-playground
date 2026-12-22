@@ -340,7 +340,7 @@ const cmds = {
 for (const name of ['echo', 'printf', 'test', '[', 'true', 'false', 'pwd']) {
   cmds[name] = async (ctx) => {
     const sh = new Shell(ctx);
-    return sh.runSource(ctx.argv.map((a) => "'" + a.replace(/'/g, "'\\''") + "'").join(' '));
+    return sh.runSource([name, ...ctx.argv.slice(1)].map((a) => "'" + a.replace(/'/g, "'\\''") + "'").join(' '));
   };
 }
 
