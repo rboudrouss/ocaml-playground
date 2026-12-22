@@ -403,7 +403,7 @@ e2e: all web/node_modules/.modules.yaml
 	url=$(E2E_URL)
 	if [ -z "$$url" ]; then
 	  url=http://127.0.0.1:$(PORT)/
-	  (cd web && exec node node_modules/vite/bin/vite.js --port $(PORT) --host 127.0.0.1 --strictPort) > $(BUILD)/vite.log 2>&1 &
+	  (cd web && exec node node_modules/vite/bin/vite.js --port $(PORT) --host 127.0.0.1 --strictPort --bypass-lock) > $(BUILD)/vite.log 2>&1 &
 	  vite=$$!
 	  trap "kill $$vite" EXIT
 	  until curl -sf $$url >/dev/null; do
