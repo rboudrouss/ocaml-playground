@@ -5,7 +5,7 @@ import sys
 
 SKIP = ("__wasm_", "__em_", "__start_", "__stop_", "__dso_handle", "__stack_", "__heap_", "__data_end",
         "__global_base", "__memory_base", "__table_base", "__indirect_function_table", "_emscripten_",
-        "__main_", "main")
+        "__main_", "main", "__llvm_", "llvm_", "lprof", "__gcov_")
 
 
 def libc(path, excluded):
