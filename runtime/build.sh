@@ -7,7 +7,9 @@ source ~/tools/emsdk/emsdk_env.sh >/dev/null 2>&1
 mkdir -p out _obj
 CFLAGS=$(ocaml-emcc --target wasm64 env --cflags)
 SYSROOT=$(ocaml-emcc --target wasm64 env --sysroot)
-emcc $CFLAGS -c ow.c -o _obj/ow.o
+emcc $CFLAGS -c ow_posix.c -o _obj/ow_posix.o
+emcc $CFLAGS -c ow.c -o _obj/ow_caml.o
+emcc -m64 -r _obj/ow_caml.o _obj/ow_posix.o -o _obj/ow.o
 echo 'int ow_empty_side_module;' > _obj/empty.c
 emcc -m64 -sSIDE_MODULE=1 -O2 _obj/empty.c -o out/empty.so
 ocamlfind ocamlc -linkall -package unix,str,threads.posix,runtime_events,dynlink -linkpkg launcher.ml -o _obj/launcher.bc
