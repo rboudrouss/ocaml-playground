@@ -992,6 +992,7 @@ async function interactive(sh, ctx) {
         if (e instanceof ExitSignal) return e.code;
         if (!(e instanceof ReturnSignal || e instanceof LoopSignal)) sh.write(2, `sh: ${e.message}\n`);
       }
+      sh.kernel.onCommand?.(sh.cwd);
       prompt(false);
     }
   }
