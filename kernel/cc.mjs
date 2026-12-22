@@ -95,7 +95,7 @@ export async function cc(ctx) {
     out.push(obj);
   }
   for (const l of libs) {
-    const f = findLib(ctx, dirs, l);
+    const f = findLib(ctx, [...dirs, `${SYSROOT}/lib`], l);
     if (f && f.endsWith('.a')) inputs.push(f);
     else if (!f && !SYSTEM_LIBS.has(l)) { ctx.write(2, `cc: cannot find -l${l}\n`); return 1; }
   }

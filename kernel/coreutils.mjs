@@ -80,7 +80,7 @@ const cmds = {
     const args = ctx.argv.slice(1);
     if (args.includes('--version')) { ctx.write(1, '0.29.2\n'); return 0; }
     if (args.includes('--help')) { ctx.write(1, 'Usage: pkg-config [OPTION...] PACKAGE...\n'); return 0; }
-    const dirs = (ctx.env.PKG_CONFIG_PATH || '').split(':').filter(Boolean).concat(['/opam/lib/pkgconfig', '/usr/lib/pkgconfig']);
+    const dirs = (ctx.env.PKG_CONFIG_PATH || '').split(':').filter(Boolean).concat(['/opam/lib/pkgconfig', '/usr/lib/pkgconfig', '/usr/lib/emscripten/sysroot/lib/pkgconfig']);
     const out = [];
     for (const name of args.filter((a) => !a.startsWith('-') && !/^[<>=]/.test(a) && !/^[0-9]/.test(a))) {
       const file = dirs.map((d) => `${d}/${name}.pc`).find((f) => stat(ctx.fs, f));

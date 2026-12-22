@@ -9,6 +9,7 @@
 #   make dune        dune (deps/dune)
 #   make opam        the page's opam (opam-wasm/)
 #   make lsp         ocaml-lsp-server (deps/ocaml-lsp-server)
+#   make clibs       the C libraries of the page's cc (gmp, mpfr, zlib...), with ocaml-emcc's recipes
 #   make bundle      the images of /opam and of the C headers
 #   make dev         the IDE at http://127.0.0.1:$(PORT)/
 #   make site        the static site in web/dist
@@ -21,16 +22,17 @@
 #
 # deps/ holds the changes to the projects built for the kernel, as patches applied to their
 # release archives. They are programs, not libraries of a program, so ocaml-emcc's recipes
-# do not apply. config.mk, not versioned, may set the variables below.
+# do not apply, except to the C libraries (deps/recipes refines them). config.mk, not
+# versioned, may set the variables below.
 
 SHELL := bash
 .SHELLFLAGS := -euo pipefail -c
 .ONESHELL:
 .DELETE_ON_ERROR:
 .SECONDEXPANSION:
-.PHONY: all runtime ocamlc tools llvm dune opam lsp bundle index dev site deploy test test-pkgs e2e env clean distclean
+.PHONY: all runtime ocamlc tools llvm dune opam lsp clibs bundle index dev site deploy test test-pkgs e2e env clean distclean
 
-all: runtime ocamlc tools llvm dune opam lsp bundle
+all: runtime ocamlc tools llvm dune opam lsp clibs bundle
 
 -include config.mk
 
@@ -321,6 +323,19 @@ $(WASM)/opam.wasm: $(wildcard opam-wasm/bin/*) opam-wasm/dune-project $(OBJ)/unp
 	$(NICE) ocaml-emcc --target wasm64 build $(CURDIR)/$(WASM)/opam.js --exe bin/main --interpreted --jspi \
 	  -l $(OBJ)/ow.o -l $(OBJ)/unpack.o -- -sEXPORT_NAME=createOpam $(OPAM_PORTS) $(OCAML_LINK_FLAGS)
 
+## C libraries ###############################################################
+
+# for the packages built in the page (zarith, camlzip, sqlite3...): headers, static libraries
+# and .pc files in the cc image
+CLIBS := gmp mpfr zlib sqlite3 expat
+CLIBS_DIR := $(BUILD)/clibs
+
+clibs: $(CLIBS_DIR)/.built
+
+$(CLIBS_DIR)/.built: $(wildcard deps/recipes/*/recipe.sh)
+	$(NICE) ocaml-emcc --target wasm64 --sysroot $(CLIBS_DIR) --recipes $(CURDIR)/deps/recipes install $(CLIBS)
+	touch $@
+
 ## Images ####################################################################
 
 bundle: out/bundle/base.tar.gz out/bundle/cc.tar.gz
@@ -329,9 +344,9 @@ bundle: out/bundle/base.tar.gz out/bundle/cc.tar.gz
 out/bundle/base.tar.gz: bundle/make.mjs bundle/host.mjs kernel/tar.mjs out/ocaml/ocamlc.byte out/empty.so
 	node bundle/make.mjs $@
 
-# the C headers of the page's clang
-out/bundle/cc.tar.gz: bundle/cc.mjs kernel/cc.mjs kernel/tar.mjs out/clang-resource/stddef.h
-	node bundle/cc.mjs $@
+# the C headers of the page's clang, and the C libraries
+out/bundle/cc.tar.gz: bundle/cc.mjs kernel/cc.mjs kernel/tar.mjs out/clang-resource/stddef.h $(CLIBS_DIR)/.built
+	node bundle/cc.mjs $@ $(CLIBS_DIR) $(CLIBS)
 
 ## The site ##################################################################
 

@@ -1,4 +1,5 @@
-// node bundle/cc.mjs [OUT.tar.gz]: the C headers of the page's clang (emscripten's sysroot and clang's own)
+// node bundle/cc.mjs OUT.tar.gz [SYSROOT LIB...]: the C headers of the page's clang (emscripten's sysroot and clang's own),
+// and the C libraries LIB built by ocaml-emcc's recipes in SYSROOT
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
@@ -7,7 +8,7 @@ import { tar } from '../kernel/tar.mjs';
 import { SYSROOT, RESOURCE_DIR } from '../kernel/cc.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
-const [out = path.join(here, '../out/bundle/cc.tar.gz')] = process.argv.slice(2);
+const [out = path.join(here, '../out/bundle/cc.tar.gz'), clibs, ...names] = process.argv.slice(2);
 const emcc = path.dirname(execFileSync('which', ['emcc']).toString().trim());
 const skipped = /^(c\+\+|SDL2?|GL|GLES2?|GLES3|EGL|KHR|AL|X11|sanitizer|webgpu|compat\/arm_neon\.h)(\/|$)/;
 
@@ -23,6 +24,24 @@ function add(src, dst, rel = '') {
 }
 add(path.join(emcc, 'cache/sysroot/include'), SYSROOT.slice(1) + '/include');
 add(path.join(here, '../out/clang-resource'), RESOURCE_DIR.slice(1) + '/include');
+
+const headers = {
+  gmp: ['gmp.h'],
+  mpfr: ['mpfr.h', 'mpf2mpfr.h'],
+  zlib: ['zlib.h', 'zconf.h'],
+  sqlite3: ['sqlite3.h', 'sqlite3ext.h'],
+  expat: ['expat.h', 'expat_config.h', 'expat_external.h'],
+};
+const file = (dst, src, data = fs.readFileSync(src)) => entries.push({ path: SYSROOT.slice(1) + '/' + dst, type: 'file', data });
+const libs = new Set();
+for (const n of names) {
+  if (!headers[n]) throw new Error(`${n}: no headers listed for this library`);
+  for (const h of headers[n]) file(`include/${h}`, path.join(clibs, 'include', h));
+  const pc = fs.readFileSync(path.join(clibs, 'lib/pkgconfig', `${n}.pc`), 'utf8');
+  file(`lib/pkgconfig/${n}.pc`, null, Buffer.from(pc.replaceAll(clibs, SYSROOT)));
+  for (const [, l] of pc.matchAll(/-l(\S+)/g)) libs.add(l);
+}
+for (const l of libs) file(`lib/lib${l}.a`, path.join(clibs, `lib/lib${l}.a`));
 
 const bytes = zlib.gzipSync(tar(entries), { level: 9 });
 fs.mkdirSync(path.dirname(out), { recursive: true });
