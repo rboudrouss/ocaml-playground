@@ -1,0 +1,25 @@
+--- a/src/dune_rules/lib_flags.ml
++++ b/src/dune_rules/lib_flags.ml
+@@ -339,9 +339,22 @@
+                let+ { Link_params.hidden_deps; include_dirs; deps } =
+                  Action_builder.of_memo (Link_params.get sctx t mode lib_config)
+                in
++               let dllpaths =
++                 match mode with
++                 | Byte ->
++                   List.filter_map include_dirs ~f:(fun dir ->
++                     if Path.is_in_build_dir dir
++                     then
++                       Some
++                         (Command.Args.S
++                            [ A "-dllpath"; A (Path.to_absolute_filename dir) ])
++                     else None)
++                 | Byte_for_jsoo | Byte_with_stubs_statically_linked_in | Native -> []
++               in
+                Command.Args.S
+                  (Deps deps
+                   :: Hidden_deps (Dep.Set.of_files hidden_deps)
++                  :: S dllpaths
+                   :: List.map include_dirs ~f:(fun dir ->
+                     Command.Args.S [ A "-I"; Path dir ]))
+              | Module (obj_dir, m) ->
