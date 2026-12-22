@@ -12,6 +12,8 @@ const assets: Record<string, string> = {
   "wasm/dune.wasm": "dune-wasm/out/dune.wasm",
   "wasm/opam.js": "opam-wasm/out/opam.js",
   "wasm/opam.wasm": "opam-wasm/out/opam.wasm",
+  "wasm/ocamllsp.js": "lsp-wasm/out/ocamllsp.js",
+  "wasm/ocamllsp.wasm": "lsp-wasm/out/ocamllsp.wasm",
   "bundle/base.tar.gz": "out/bundle/base.tar.gz",
 };
 const types: Record<string, string> = { ".wasm": "application/wasm", ".js": "text/javascript", ".gz": "application/gzip" };

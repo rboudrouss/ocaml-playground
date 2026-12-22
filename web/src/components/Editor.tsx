@@ -1,15 +1,81 @@
 import { useEffect, useRef } from "react";
-import { EditorState, Compartment } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from "@codemirror/view";
+import { EditorState, Compartment, StateEffect } from "@codemirror/state";
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, hoverTooltip } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { StreamLanguage, bracketMatching, indentOnInput, syntaxHighlighting, defaultHighlightStyle } from "@codemirror/language";
 import { oCaml } from "@codemirror/legacy-modes/mode/mllike";
 import { commonLisp } from "@codemirror/legacy-modes/mode/commonlisp";
 import { linter, lintGutter, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext, type Completion } from "@codemirror/autocomplete";
 import { oneDark } from "@codemirror/theme-one-dark";
 import type { Diagnostic } from "../lib/diagnostics";
+import { lsp, languageOf, pathOf, type Position } from "../lib/lsp";
+
+const kinds: Record<number, string> = { 2: "method", 3: "function", 5: "property", 6: "variable", 7: "class", 8: "interface", 9: "namespace", 10: "property", 13: "enum", 14: "keyword", 20: "enum", 22: "type", 25: "type" };
+
+function lspPosition(doc: EditorState["doc"], pos: number): Position {
+  const l = doc.lineAt(pos);
+  return { line: l.number - 1, character: pos - l.from };
+}
+
+function hoverText(contents: any): string {
+  if (!contents) return "";
+  if (typeof contents === "string") return contents;
+  if (Array.isArray(contents)) return contents.map(hoverText).join("\n");
+  return contents.value ?? "";
+}
+
+function lspExtensions(path: string, onDefinition: (path: string, line: number, col: number) => void) {
+  if (!languageOf(path)) return [];
+  const synced = (state: EditorState) => lsp.change(path, state.doc.toString());
+  const definition = async (view: EditorView, pos: number) => {
+    await synced(view.state);
+    const r = await lsp.definition(path, lspPosition(view.state.doc, pos)).catch(() => null);
+    const loc = Array.isArray(r) ? r[0] : r;
+    if (loc?.uri) onDefinition(pathOf(loc.uri), loc.range.start.line + 1, loc.range.start.character);
+  };
+  return [
+    hoverTooltip(async (view, pos) => {
+      await synced(view.state);
+      const r = await lsp.hover(path, lspPosition(view.state.doc, pos)).catch(() => null);
+      const text = hoverText(r?.contents).replace(/^```ocaml\n?|```$|^\*\*\*$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+      if (!text) return null;
+      return {
+        pos,
+        create: () => {
+          const dom = document.createElement("pre");
+          dom.className = "hover";
+          dom.textContent = text;
+          return { dom };
+        },
+      };
+    }, { hoverTime: 350 }),
+    autocompletion({
+      override: [async (ctx: CompletionContext) => {
+        const word = ctx.matchBefore(/[A-Za-z0-9_']*/);
+        const before = ctx.state.sliceDoc(Math.max(0, ctx.pos - 1), ctx.pos);
+        if (!ctx.explicit && (!word || word.from === word.to) && before !== ".") return null;
+        await synced(ctx.state);
+        const r = await lsp.completion(path, lspPosition(ctx.state.doc, ctx.pos)).catch(() => null);
+        const items: any[] = Array.isArray(r) ? r : r?.items ?? [];
+        const options: Completion[] = items.slice(0, 200).map((i) => ({ label: i.label, detail: i.detail, type: kinds[i.kind] }));
+        return { from: word ? word.from : ctx.pos, options, validFor: /^[A-Za-z0-9_']*$/ };
+      }],
+    }),
+    keymap.of([{ key: "F12", run: (v) => { definition(v, v.state.selection.main.head); return true; } }]),
+    EditorView.domEventHandlers({
+      mousedown: (e, view) => {
+        if (!(e.ctrlKey || e.metaKey)) return false;
+        const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+        if (pos === null) return false;
+        definition(view, pos);
+        e.preventDefault();
+        return true;
+      },
+    }),
+  ];
+}
 
 function language(path: string) {
   const base = path.split("/").pop() ?? "";
@@ -32,14 +98,16 @@ type Props = {
   onChange: (text: string) => void;
   onSave: () => void;
   extraKeys?: { key: string; run: () => boolean }[];
+  goto?: { line: number; col: number } | null;
+  onDefinition?: (path: string, line: number, col: number) => void;
 };
 
-export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = [] }: Props) {
+export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = [], goto, onDefinition = () => {} }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lint = useRef(new Compartment());
-  const cbs = useRef({ onChange, onSave });
-  cbs.current = { onChange, onSave };
+  const cbs = useRef({ onChange, onSave, onDefinition });
+  cbs.current = { onChange, onSave, onDefinition };
 
   useEffect(() => {
     const state = EditorState.create({
@@ -53,7 +121,8 @@ export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = 
         indentOnInput(),
         bracketMatching(),
         closeBrackets(),
-        autocompletion(),
+        languageOf(path) ? [] : autocompletion(),
+        lspExtensions(path, (p, l, c) => cbs.current.onDefinition(p, l, c)),
         highlightSelectionMatches(),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         language(path),
@@ -76,7 +145,15 @@ export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = 
     });
     const v = new EditorView({ state, parent: host.current! });
     view.current = v;
-    return () => v.destroy();
+    lsp.open(path, text);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sync = EditorView.updateListener.of((u) => {
+      if (!u.docChanged) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => lsp.change(path, u.state.doc.toString()), 300);
+    });
+    v.dispatch({ effects: StateEffect.appendConfig.of(sync) });
+    return () => { clearTimeout(timer); v.destroy(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
 
@@ -99,6 +176,14 @@ export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = 
       ),
     });
   }, [diagnostics, path]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !goto) return;
+    const pos = offset(v.state.doc, goto.line, goto.col);
+    v.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+    v.focus();
+  }, [goto]);
 
   return <div className="editor" ref={host} />;
 }

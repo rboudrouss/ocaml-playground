@@ -121,7 +121,7 @@ const api = {
   async start({ proxy }) {
     progress('Downloading the OCaml toolchain');
     const bundle = new Uint8Array(await (await fetch(asset('bundle/base.tar.gz'))).arrayBuffer());
-    k = await boot({ load, bundles: [bundle] });
+    k = await boot({ load, bundles: [bundle], programs: ['dune', 'opam', 'ocamllsp'] });
     FS = k.rootFS;
     k.onCommand = () => { post({ t: 'changed' }); saveWorkSoon(); };
     baseInstalled = new Set(ls('/opam/.ow/installed'));

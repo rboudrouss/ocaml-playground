@@ -6,6 +6,17 @@ import { Editor } from "./components/Editor";
 import { FileTree } from "./components/FileTree";
 import { Packages } from "./components/Packages";
 import { Terminal, type TerminalHandle } from "./components/Terminal";
+import { lsp, pathOf, type LspDiagnostic } from "./lib/lsp";
+
+const fromLsp = (file: string, d: LspDiagnostic): Diagnostic => ({
+  file,
+  line: d.range.start.line + 1,
+  col: d.range.start.character,
+  endLine: d.range.end.line + 1,
+  endCol: d.range.end.character,
+  severity: d.severity === 1 || d.severity === undefined ? "error" : d.severity === 2 ? "warning" : "info",
+  message: d.message,
+});
 
 type Side = "files" | "packages" | null;
 type Bottom = "terminal" | "output" | "problems";
@@ -32,6 +43,9 @@ export function App() {
   const [bottom, setBottom] = useState<Bottom>("terminal");
   const [busy, setBusy] = useState(false);
   const [pkgVersion, setPkgVersion] = useState(0);
+  const [lspDiags, setLspDiags] = useState<Record<string, Diagnostic[]>>({});
+  const [lspState, setLspState] = useState<"off" | "starting" | "ready" | "failed">("off");
+  const [goto, setGoto] = useState<{ path: string; line: number; col: number } | null>(null);
   const term = useRef<TerminalHandle>(null);
   const outRef = useRef<HTMLPreElement>(null);
   const filesRef = useRef(files);
@@ -56,6 +70,13 @@ export function App() {
         const t = await kernel.tree("/work");
         setTree(t);
         const main = flatten(t).find((e) => e.path.endsWith("/bin/main.ml"));
+        lsp.onDiagnostics = (uri, ds) => setLspDiags((m) => ({ ...m, [pathOf(uri)]: ds.map((d) => fromLsp(pathOf(uri), d)) }));
+        setLspState("starting");
+        for (const e of flatten(t).filter((e) => e.path.endsWith("/dune-project"))) {
+          const { finished } = await kernel.exec(["dune", "build"], () => {}, { cwd: e.path.slice(0, e.path.lastIndexOf("/")) });
+          await finished;
+        }
+        lsp.start().then(() => setLspState("ready"), () => setLspState("failed"));
         if (main) open(main.path);
       })
       .catch((e) => { setStatus("error"); setProgress(String(e.message ?? e)); });
@@ -141,6 +162,7 @@ export function App() {
   }, [runLogged]);
 
   const close = (path: string) => {
+    lsp.close(path);
     setTabs((t) => {
       const n = t.filter((p) => p !== path);
       if (active === path) setActive(n[n.length - 1] ?? null);
@@ -180,7 +202,20 @@ export function App() {
   };
 
   const current = active ? files[active] : null;
-  const fileDiags = diagnostics.filter((d) => d.file === active);
+  const fileDiags = active && lspDiags[active] ? lspDiags[active] : diagnostics.filter((d) => d.file === active);
+  const problems = useMemo(() => {
+    const seen = new Set<string>();
+    return [...Object.values(lspDiags).flat(), ...diagnostics].filter((d) => {
+      const k = `${d.file}:${d.line}:${d.col}:${d.message}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }, [lspDiags, diagnostics]);
+  const gotoDefinition = async (path: string, line: number, col: number) => {
+    await open(path);
+    setGoto({ path, line, col });
+  };
 
   if (status !== "ready") {
     return (
@@ -199,7 +234,12 @@ export function App() {
         <button disabled={busy} onClick={build} title="dune build"><Hammer size={14} /> Build</button>
         <button disabled={busy} onClick={run} title="Build and run the executable"><Play size={14} /> Run</button>
         <button onClick={() => { setBottom("terminal"); term.current?.run("ocaml"); }} title="OCaml toplevel in the terminal"><SquareTerminal size={14} /> Toplevel</button>
-        <span className="topbar-status">{busy && <><Loader2 className="spin" size={14} /> working</>}</span>
+        <span className="topbar-status">
+          {busy && <><Loader2 className="spin" size={14} /> working</>}
+          <span className={"lsp-state " + lspState} title="ocaml-lsp-server">
+            {lspState === "starting" ? <><Loader2 className="spin" size={12} /> starting ocaml-lsp</> : lspState === "ready" ? "ocaml-lsp" : lspState === "failed" ? "ocaml-lsp failed" : ""}
+          </span>
+        </span>
       </div>
       <div className="main">
         <div className="activity">
@@ -230,7 +270,8 @@ export function App() {
             <Editor key={active} path={active} text={current.text} diagnostics={fileDiags}
               onChange={(text) => setFiles((fs) => ({ ...fs, [active]: { ...fs[active], text } }))}
               onSave={() => save(active)}
-              extraKeys={[{ key: "Mod-b", run: () => { build(); return true; } }, { key: "Mod-Enter", run: () => { run(); return true; } }]} />
+              extraKeys={[{ key: "Mod-b", run: () => { build(); return true; } }, { key: "Mod-Enter", run: () => { run(); return true; } }]}
+              goto={goto && goto.path === active ? goto : null} onDefinition={gotoDefinition} />
           ) : (
             <div className="empty">Open a file from the explorer. Ctrl+S saves, Ctrl+B builds, Ctrl+Enter runs.</div>
           )}
@@ -238,7 +279,7 @@ export function App() {
             <div className="bottom-tabs">
               {(["terminal", "output", "problems"] as Bottom[]).map((b) => (
                 <span key={b} className={bottom === b ? "on" : ""} onClick={() => { setBottom(b); if (b === "terminal") term.current?.focus(); }}>
-                  {b.toUpperCase()}{b === "problems" && diagnostics.length ? ` (${diagnostics.length})` : ""}
+                  {b.toUpperCase()}{b === "problems" && problems.length ? ` (${problems.length})` : ""}
                 </span>
               ))}
               {bottom === "output" && <span className="clear" onClick={() => setOutput("")}>clear</span>}
@@ -248,9 +289,9 @@ export function App() {
               {bottom === "output" && <pre className="output" ref={outRef}>{output}</pre>}
               {bottom === "problems" && (
                 <div className="problems">
-                  {diagnostics.length === 0 && <div className="muted">No problems.</div>}
-                  {diagnostics.map((d, i) => (
-                    <div key={i} className={"problem " + d.severity} onClick={() => open(d.file)}>
+                  {problems.length === 0 && <div className="muted">No problems.</div>}
+                  {problems.map((d, i) => (
+                    <div key={i} className={"problem " + d.severity} onClick={() => gotoDefinition(d.file, d.line, d.col)}>
                       <span className="where">{d.file.replace("/work/", "")}:{d.line}:{d.col}</span>
                       <pre>{d.message}</pre>
                     </div>
