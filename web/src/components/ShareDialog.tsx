@@ -17,7 +17,7 @@ export function ShareDialog({ active, project, origins, prepare, onClose }: Prop
   const [useOpen, setUseOpen] = useState(true);
   const [withPkgs, setWithPkgs] = useState(true);
   const [pin, setPin] = useState(false);
-  const [result, setResult] = useState<{ url: string; files: number; binaries: number; opens: number; pkgs: number } | null>(null);
+  const [computed, setResult] = useState<{ key: string; url: string; files: number; binaries: number; opens: number; pkgs: number } | null>(null);
   const [userPkgs, setUserPkgs] = useState<[string, string][]>([]);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,9 +26,11 @@ export function ShareDialog({ active, project, origins, prepare, onClose }: Prop
     kernel.packages().then((p) => setUserPkgs(Object.entries(p.installed).filter(([n]) => !p.base.includes(n))));
   }, []);
 
+  const key = JSON.stringify([scope, useOpen, withPkgs, pin, active, project]);
+  const result = computed?.key === key ? computed : null;
+
   useEffect(() => {
     let stale = false;
-    setResult(null);
     (async () => {
       await prepare();
       const dir = (scope === "file" ? active : scope === "project" ? project : null) ?? "/work";
@@ -60,10 +62,10 @@ export function ShareDialog({ active, project, origins, prepare, onClose }: Prop
       const pkg = withPkgs ? userPkgs.map(([n, v]) => (pin ? `${n}.${v}` : n)) : [];
       const file = active && within(active, dir) ? (place(active)?.to ?? rel(active)) : null;
       const url = await shareUrl({ active: null, files }, { open: opens, pkg, file });
-      if (!stale) setResult({ url, files: files.length, binaries, opens: opens.length, pkgs: pkg.length });
+      if (!stale) setResult({ key, url, files: files.length, binaries, opens: opens.length, pkgs: pkg.length });
     })().then(() => { if (!stale) setError(null); }, (e) => { if (!stale) setError(String(e?.message ?? e)); });
     return () => { stale = true; };
-  }, [scope, useOpen, withPkgs, pin, userPkgs, active, project, origins, prepare]);
+  }, [key, scope, useOpen, withPkgs, pin, userPkgs, active, project, origins, prepare]);
 
   const url = result ? (mode === "embed" ? embedUrl(result.url) : result.url) : "";
   const text = mode === "embed" ? embedCode(url) : url;
