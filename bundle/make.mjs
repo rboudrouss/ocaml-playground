@@ -16,6 +16,7 @@ function hostStublibs(name) {
   return [...changes.matchAll(/"(lib\/(?:ocaml\/)?stublibs\/[^"]+\.so)"/g)]
     .map((m) => ({ rel: m[1], data: fs.readFileSync(path.join(prefix, m[1])), exec: true }));
 }
+const relocate = (b) => (b.includes(prefix) ? Buffer.from(b.toString('latin1').replaceAll(prefix, '/opam'), 'latin1') : b);
 const isBytecode = (b) => b.length > 16 && b.toString('latin1', b.length - 12).startsWith('Caml1999X');
 
 const empty = fs.readFileSync(path.join(here, '../runtime/out/empty.so'));
@@ -28,7 +29,7 @@ for (const [name, version] of pkgs) {
   for (const f of [...files, ...hostStublibs(name)]) {
     if (skipped.test(f.rel)) continue;
     if (f.rel.endsWith('.byte') && rels.has(f.rel.slice(0, -5))) continue;
-    const data = f.exec && isBytecode(f.data) ? stripDebug(f.data) : f.data;
+    const data = f.exec && isBytecode(f.data) ? stripDebug(f.data) : relocate(f.data);
     entries.push({ path: 'opam/' + f.rel, type: 'file', data, mode: f.exec ? 0o755 : 0o644 });
     kept.push('/opam/' + f.rel);
   }
@@ -37,6 +38,7 @@ for (const [name, version] of pkgs) {
   entries.push({ path: d + 'opam', type: 'file', data: opamFile(prefix, name, version) });
   entries.push({ path: d + 'files', type: 'file', data: kept.join('\n') + '\n' });
 }
+entries.push({ path: 'opam/lib/stublibs', type: 'dir' });
 for (const n of ['unixbyt', 'camlstrbyt', 'threads', 'camlruntime_eventsbyt'])
   entries.push({ path: `opam/lib/ow-stublibs/dll${n}.so`, type: 'file', data: empty });
 
