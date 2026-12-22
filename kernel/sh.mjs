@@ -412,6 +412,7 @@ export class Shell {
     this.status = 0;
     this.funcs = funcs ?? new Map();
     this.opts = { e: false, x: false };
+    this.inCondition = 0;
   }
 
   clone() {
@@ -420,6 +421,7 @@ export class Shell {
     s.name = this.name;
     s.status = this.status;
     s.opts = { ...this.opts };
+    s.inCondition = this.inCondition;
     return s;
   }
 
@@ -459,9 +461,14 @@ export class Shell {
     for (const { ao, bg } of l.items) {
       st = await this.execAndOr(ao);
       this.status = st;
-      if (this.opts.e && st !== 0 && !ao.rest.length && !ao.first.neg) throw new ExitSignal(st);
+      if (this.opts.e && !this.inCondition && st !== 0 && !ao.rest.length && !ao.first.neg) throw new ExitSignal(st);
     }
     return st;
+  }
+
+  async condition(l) {
+    this.inCondition++;
+    try { return await this.execList(l); } finally { this.inCondition--; }
   }
 
   async execAndOr(ao) {
@@ -552,7 +559,7 @@ export class Shell {
         case 'group': return await this.execList(c.body);
         case 'funcdef': this.funcs.set(c.name, c.body); return 0;
         case 'if': {
-          for (const [cond, body] of c.branches) if ((await this.execList(cond)) === 0) return await this.execList(body);
+          for (const [cond, body] of c.branches) if ((await this.condition(cond)) === 0) return await this.execList(body);
           return c.otherwise ? await this.execList(c.otherwise) : 0;
         }
         case 'for': {
@@ -570,7 +577,7 @@ export class Shell {
         case 'while': {
           let st = 0;
           for (;;) {
-            const cond = await this.execList(c.cond);
+            const cond = await this.condition(c.cond);
             if ((cond === 0) === c.until) break;
             try { st = await this.execList(c.body); } catch (e) {
               if (e instanceof LoopSignal) { if (e.n > 1) { e.n--; throw e; } if (e.kind === 'break') break; continue; }
@@ -733,7 +740,8 @@ export class Shell {
         continue;
       }
       if (!split) { cur += v; any = true; continue; }
-      const pieces = v.split(/[ \t\n]+/);
+      const pieces = this.splitFields(v);
+      if (pieces.length === 0) continue;
       for (let i = 0; i < pieces.length; i++) {
         if (i > 0) { if (cur.length || any) fields.push(cur); cur = ''; any = false; }
         cur += pieces[i];
@@ -747,6 +755,20 @@ export class Shell {
       return out;
     }
     return fields;
+  }
+
+  splitFields(v) {
+    const ifs = this.vars.IFS ?? ' \t\n';
+    if (ifs === '') return [v];
+    const esc = (cs) => cs.replace(/[\]\\^-]/g, '\\$&');
+    const ws = esc([...ifs].filter((c) => ' \t\n'.includes(c)).join(''));
+    const other = esc([...ifs].filter((c) => !' \t\n'.includes(c)).join(''));
+    const parts = [];
+    if (ws) parts.push(`[${ws}]*[${other || '\\x00'}][${ws}]*`, `[${ws}]+`);
+    else parts.push(`[${other}]`);
+    const t = ws ? v.replace(new RegExp(`^[${ws}]+|[${ws}]+$`, 'g'), '') : v;
+    if (t === '') return v === '' ? [''] : [];
+    return t.split(new RegExp(parts.join('|')));
   }
 
   glob(pattern) {
