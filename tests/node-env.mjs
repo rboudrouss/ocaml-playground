@@ -5,7 +5,7 @@ import { SinkEnd, SourceEnd } from '../kernel/kernel.mjs';
 import { boot, defaultEnv } from '../kernel/boot.mjs';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
-const dirs = { ocamlrun: 'runtime/out', dune: 'dune-wasm/out', opam: 'opam-wasm/out', ocamllsp: 'lsp-wasm/out', ocamlyacc: 'tools/out', make: 'tools/out', sed: 'tools/out', gawk: 'tools/out' };
+const dirs = { ocamlrun: 'runtime/out', dune: 'dune-wasm/out', opam: 'opam-wasm/out', ocamllsp: 'lsp-wasm/out', ocamlyacc: 'tools/out', make: 'tools/out', sed: 'tools/out', gawk: 'tools/out', coreutils: 'tools/out', grep: 'tools/out', diff: 'tools/out', cmp: 'tools/out', find: 'tools/out', xargs: 'tools/out' };
 
 export async function load(name) {
   const factory = (await import(path.join(root, dirs[name], name + '.js'))).default;

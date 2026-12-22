@@ -1,4 +1,4 @@
-import { Kernel, EmscriptenProgram } from './kernel.mjs';
+import { Kernel, EmscriptenProgram, JsProgram } from './kernel.mjs';
 import { installCoreutils } from './coreutils.mjs';
 import { untarInto, gunzip } from './tar.mjs';
 
@@ -12,6 +12,15 @@ export const programs = {
   make: ['/bin/make', '/usr/bin/make'],
   sed: ['/bin/sed', '/usr/bin/sed'],
   gawk: ['/bin/awk', '/usr/bin/awk', '/bin/gawk', '/usr/bin/gawk'],
+  grep: ['/bin/grep', '/usr/bin/grep'],
+  diff: ['/bin/diff', '/usr/bin/diff'],
+  cmp: ['/bin/cmp', '/usr/bin/cmp'],
+  find: ['/bin/find', '/usr/bin/find'],
+  xargs: ['/bin/xargs', '/usr/bin/xargs'],
+  coreutils: `cut expr tee uniq od comm join paste seq yes nl fold expand unexpand tac md5sum sha1sum sha256sum
+    sha512sum b2sum cksum sum stat readlink realpath du id whoami nproc printenv tsort split csplit truncate sync
+    fmt pr base64 base32 basenc shuf numfmt factor dd timeout head tail wc sort tr link unlink logname arch`
+    .split(/\s+/).flatMap((n) => ['/bin/' + n, '/usr/bin/' + n]),
 };
 
 export async function boot({ load, bundles = [] }) {
@@ -34,6 +43,14 @@ export async function boot({ load, bundles = [] }) {
   for (const [name, paths] of Object.entries(programs)) {
     const p = new LazyProgram(() => load(name));
     for (const path of paths) k.register(path, p);
+  }
+  for (const [name, flag] of [['egrep', '-E'], ['fgrep', '-F']]) {
+    const p = new JsProgram(async (ctx) => {
+      const pid = await ctx.spawn(['grep', flag, ...ctx.argv.slice(1)]);
+      return typeof pid === 'string' ? 127 : ctx.wait(pid);
+    });
+    k.register('/bin/' + name, p);
+    k.register('/usr/bin/' + name, p);
   }
   return k;
 }

@@ -28,3 +28,19 @@ for (const cmd of [
   const r = await run(k, ['sh', '-c', cmd], { cwd: '/work/s' });
   console.log('$', cmd, '->', r.code, r.out + r.err);
 }
+for (const cmd of [
+  'printf "b:2\\na:1\\nb:2\\n" | sort -u | cut -d: -f2 | tr "\\n" " "; echo',
+  'expr 3 + 4; seq 3 | tac | head -n 2 | wc -l; echo HeLLo | tr "[:upper:]" "[:lower:]"',
+  'echo abc | tee /tmp/t1 | od -c | head -1; sha256sum /tmp/t1 | cut -c1-16; nproc; id -u',
+]) {
+  const r = await run(k, ['sh', '-c', cmd], { cwd: '/work' });
+  console.log('$', cmd, '->', r.code, r.out + r.err);
+}
+for (const cmd of [
+  'cd /work/s && grep -n name v.txt; grep -c x v.txt; echo a | egrep "a|b"',
+  'cd /work && find s -name "*.txt" | sort; find s -name v.txt -exec cat {} +; find s -type f | xargs wc -l | tail -1',
+  'cd /tmp && printf "a\\nb\\n" > d1 && printf "a\\nc\\n" > d2; diff -u d1 d2 | tail -2; cmp d1 d1 && echo same',
+]) {
+  const r = await run(k, ['sh', '-c', cmd], { cwd: '/work' });
+  console.log('$', cmd, '->', r.code, r.out + r.err);
+}

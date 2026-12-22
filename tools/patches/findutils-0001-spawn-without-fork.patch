@@ -1,0 +1,73 @@
+--- a/find/exec.c
++++ b/find/exec.c
+@@ -24,6 +24,7 @@
+ #include <fcntl.h>
+ #include <signal.h>
+ #include <sys/wait.h>
++#include <spawn.h>
+ 
+ 
+ /* gnulib headers */
+@@ -310,6 +311,19 @@
+       signal (SIGCHLD, SIG_DFL);
+     }
+ 
++#ifdef __EMSCRIPTEN__
++  {
++    extern char **environ;
++    int e = bc_args_exceed_testing_limit (argv) ? E2BIG
++      : posix_spawnp (&child_pid, argv[0], NULL, NULL, argv, environ);
++    if (e != 0)
++      {
++        error (0, e, "%s", safely_quote_err_filename (0, argv[0]));
++        execp->last_child_status = 1 << 8;
++        child_pid = -1;
++      }
++  }
++#else
+   child_pid = fork ();
+   if (child_pid == -1)
+     error (EXIT_FAILURE, errno, _("cannot fork"));
+@@ -339,7 +353,8 @@
+       _exit (1);
+     }
+ 
+-  while (waitpid (child_pid, &(execp->last_child_status), 0) == (pid_t) -1)
++#endif
++  while (child_pid != -1 && waitpid (child_pid, &(execp->last_child_status), 0) == (pid_t) -1)
+     {
+       if (errno != EINTR)
+ 	{
+--- a/xargs/xargs.c
++++ b/xargs/xargs.c
+@@ -48,6 +48,7 @@
+ #include <string.h>
+ #include <sys/types.h>
+ #include <sys/wait.h>
++#include <spawn.h>
+ #include <unistd.h>
+ #include <wchar.h>
+ 
+@@ -1322,6 +1323,22 @@
+       */
+       wait_for_proc (false, 0u);
+ 
++#ifdef __EMSCRIPTEN__
++      {
++        extern char **environ;
++        int e = bc_args_exceed_testing_limit (argv) ? E2BIG
++          : posix_spawnp (&child, argv[0], NULL, NULL, argv, environ);
++        if (e == 0)
++          {
++            add_proc (child);
++            return 1;
++          }
++        if (e == E2BIG)
++          return 0;
++        error (0, e, "%s", argv[0]);
++        exit (e == ENOENT ? XARGS_EXIT_COMMAND_NOT_FOUND : XARGS_EXIT_COMMAND_CANNOT_BE_RUN);
++      }
++#endif
+       if (pipe (fd))
+ 	error (EXIT_FAILURE, errno, _("could not create pipe before fork"));
+       fcntl (fd[1], F_SETFD, FD_CLOEXEC);

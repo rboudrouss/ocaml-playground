@@ -14,6 +14,12 @@ const programs: Record<string, string> = {
   make: "tools/out",
   sed: "tools/out",
   gawk: "tools/out",
+  coreutils: "tools/out",
+  grep: "tools/out",
+  diff: "tools/out",
+  cmp: "tools/out",
+  find: "tools/out",
+  xargs: "tools/out",
 };
 const assets: Record<string, string> = { "bundle/base.tar.gz": "out/bundle/base.tar.gz" };
 for (const [name, dir] of Object.entries(programs))
