@@ -8,6 +8,28 @@ const isBytecode = (b) => b.length > 16 && Buffer.from(b.subarray(b.length - 12)
 const isScript = (b) => b.length > 2 && b[0] === 0x23 && b[1] === 0x21;
 const dropped = /\.(cmx|cmxa|cmxs|a|o|so|lib|dll|opt)$|^(doc|man)\/|^bin\/(ocamlopt|ocamlnat|ocamloptp)/;
 
+// a bytecode executable without its DBUG section (debugging events)
+export function stripDebug(b) {
+  const n = b.length;
+  const count = b.readUInt32BE(n - 16);
+  const table = n - 16 - count * 8;
+  const secs = [];
+  let end = table;
+  for (let i = count - 1; i >= 0; i--) {
+    const name = b.toString('latin1', table + i * 8, table + i * 8 + 4);
+    const len = b.readUInt32BE(table + i * 8 + 4);
+    secs.unshift({ name, start: end - len, len });
+    end -= len;
+  }
+  const kept = secs.filter((s) => s.name !== 'DBUG');
+  if (kept.length === secs.length) return b;
+  const parts = [b.subarray(0, end), ...kept.map((s) => b.subarray(s.start, s.start + s.len))];
+  const tbl = Buffer.alloc(kept.length * 8 + 4);
+  kept.forEach((s, i) => { tbl.write(s.name, i * 8, 'latin1'); tbl.writeUInt32BE(s.len, i * 8 + 4); });
+  tbl.writeUInt32BE(kept.length, kept.length * 8);
+  return Buffer.concat([...parts, tbl, b.subarray(n - 12)]);
+}
+
 export function closure(prefix, roots) {
   const out = execFileSync('opam', ['list', `--switch=${path.basename(prefix)}`, '--installed', '--recursive',
     `--required-by=${roots.join(',')}`, '--columns=package', '--short'], { encoding: 'utf8' });
