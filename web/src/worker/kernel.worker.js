@@ -113,6 +113,17 @@ function tree(dir) {
     .sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
 }
 
+let commandTimer = null;
+function commandDone() {
+  if (commandTimer) return;
+  commandTimer = setTimeout(() => {
+    commandTimer = null;
+    post({ t: 'changed' });
+    saveWorkSoon();
+    saveOpamIfChanged();
+  }, 50);
+}
+
 function foreground(p) {
   for (const c of p.children) if (c.status === null) return foreground(c);
   return p;
@@ -121,12 +132,10 @@ function foreground(p) {
 const api = {
   async start({ proxy }) {
     progress('Downloading the OCaml toolchain');
-    const bundle = new Uint8Array(await (await fetch(asset('bundle/base.tar.gz'))).arrayBuffer());
-    k = await boot({ load, bundles: [bundle] });
+    const bundles = await Promise.all(['base', 'cc'].map(async (b) => new Uint8Array(await (await fetch(asset(`bundle/${b}.tar.gz`))).arrayBuffer())));
+    k = await boot({ load, bundles });
     FS = k.rootFS;
-    k.onExit = (p) => {
-      if (p.parent && live.has(p.parent.pid)) { post({ t: 'changed' }); saveWorkSoon(); saveOpamIfChanged(); }
-    };
+    k.onExit = (p) => { if (p.parent && live.has(p.parent.pid)) commandDone(); };
     baseInstalled = new Set(ls('/opam/.ow/installed'));
     env = { ...defaultEnv, OW_PROXY: proxy || '', TERM: 'xterm-256color' };
     await restore();
@@ -162,6 +171,7 @@ const api = {
   versions: (name) => ls('/opam/repo/packages/' + name).map((d) => d.slice(name.length + 1)),
   async spawn(argv, { cwd = '/work', extraEnv = {} } = {}) {
     const input = new SourceEnd(k);
+    input.onDrained = commandDone;
     const sink = (fd) => new SinkEnd((b) => post({ t: 'out', pid, fd, data: dec.decode(b, { stream: true }) }));
     let pid = -1;
     const proc = await k.run(argv, { cwd, env: { ...env, ...extraEnv }, stdin: input, stdout: sink(1), stderr: sink(2) });

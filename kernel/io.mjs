@@ -101,7 +101,7 @@ export class SourceEnd extends End {
   }
   push(data) {
     const b = typeof data === 'string' ? encoder.encode(data) : data;
-    if (b.length) { this.chunks.push(b); this.size += b.length; }
+    if (b.length) { this.chunks.push(b); this.size += b.length; this.drained = false; }
     this.kernel.changed();
   }
   close() { this.closed = true; this.kernel.changed(); }
@@ -110,7 +110,11 @@ export class SourceEnd extends End {
     if (this.size > 0) return Pipe.prototype.take.call(this, len);
     return this.closed ? new Uint8Array(0) : null;
   }
-  readBlocks() { return this.size === 0 && !this.closed; }
+  readBlocks() {
+    const blocks = this.size === 0 && !this.closed;
+    if (blocks && !this.drained) { this.drained = true; this.onDrained?.(); }
+    return blocks;
+  }
   pollMask() { return this.size > 0 || this.closed ? POLLIN : 0; }
 }
 
