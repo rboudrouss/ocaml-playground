@@ -2,6 +2,7 @@
 
 import { JsProgram } from './kernel.mjs';
 import { shMain, Shell } from './sh.mjs';
+import { tar, untar, untarInto, gunzip, gzip } from './tar.mjs';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -333,6 +334,68 @@ const cmds = {
       FS.writeFile(t, FS.readFile(abs(ctx, s)));
       if (mode !== null) FS.chmod(t, mode);
     }
+    return 0;
+  },
+
+  async tar(ctx) {
+    const FS = ctx.fs;
+    const args = ctx.argv.slice(1);
+    if (args.length && /^[a-zA-Z]/.test(args[0])) args[0] = '-' + args[0];
+    let mode = null, gz = false, file = null, dir = ctx.cwd, verbose = false, strip = 0;
+    const names = [];
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (a.startsWith('--')) {
+        const [k, v] = [a.split('=')[0], a.slice(a.indexOf('=') + 1)];
+        if (k === '--strip-components') strip = +v;
+        else if (k === '--file') file = v;
+        else if (k === '--directory') dir = abs(ctx, v);
+        else if (k === '--gzip' || k === '--gunzip') gz = true;
+        else if (k === '--extract' || k === '--get') mode = 'x';
+        else if (k === '--create') mode = 'c';
+        else if (k === '--list') mode = 't';
+        continue;
+      }
+      if (a.startsWith('-') && a.length > 1) {
+        for (let j = 1; j < a.length; j++) {
+          const c = a[j];
+          if ('xct'.includes(c)) mode = c;
+          else if (c === 'z') gz = true;
+          else if (c === 'v') verbose = true;
+          else if (c === 'f') { file = a.slice(j + 1) || args[++i]; break; }
+          else if (c === 'C') { dir = abs(ctx, a.slice(j + 1) || args[++i]); break; }
+          else if ('jJ'.includes(c)) { ctx.write(2, 'tar: only gzip compression is supported\n'); return 2; }
+        }
+        continue;
+      }
+      names.push(a);
+    }
+    if (mode === 'c') {
+      const entries = [];
+      const add = (rel) => {
+        const p = (dir === '/' ? '' : dir) + '/' + rel;
+        const st = FS.lstat(p);
+        if (verbose) ctx.write(2, rel + '\n');
+        if (FS.isLink(st.mode)) entries.push({ path: rel, type: 'symlink', link: FS.readlink(p) });
+        else if (FS.isDir(st.mode)) {
+          entries.push({ path: rel, type: 'dir' });
+          for (const n of FS.readdir(p).sort()) if (n !== '.' && n !== '..') add(rel.replace(/\/$/, '') + '/' + n);
+        } else entries.push({ path: rel, type: 'file', data: FS.readFile(p), mode: st.mode & 0o777 });
+      };
+      try { for (const n of names) add(n.replace(/^\.\/$/, '.')); } catch (e) { ctx.write(2, `tar: ${e.message}\n`); return 2; }
+      let out = tar(entries);
+      if (gz || /\.t?gz$/.test(file ?? '')) out = await gzip(out);
+      if (file && file !== '-') FS.writeFile(abs(ctx, file), out); else ctx.write(1, out);
+      return 0;
+    }
+    if (mode !== 'x' && mode !== 't') { ctx.write(2, 'tar: one of -c, -x or -t is required\n'); return 2; }
+    let bytes = file && file !== '-' ? FS.readFile(abs(ctx, file)) : await ctx.readAll();
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await gunzip(bytes);
+    const keep = (p) => names.length === 0 || names.some((n) => p === n.replace(/\/$/, '') || p.startsWith(n.replace(/\/$/, '') + '/'));
+    try {
+      if (mode === 't') untar(bytes, (e) => { if (keep(e.path)) ctx.write(1, e.path + '\n'); });
+      else untarInto(FS, bytes, dir, { strip, keep, onEntry: (p) => { if (verbose) ctx.write(1, p + '\n'); } });
+    } catch (e) { ctx.write(2, `tar: ${e.message}\n`); return 2; }
     return 0;
   },
 };

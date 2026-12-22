@@ -112,27 +112,34 @@ export function tar(entries) {
   return out;
 }
 
-export function untarInto(FS, bytes, root = '/') {
+// strip: leading path components dropped; keep(path): entries to extract; onEntry(path) after each
+export function untarInto(FS, bytes, root = '/', { strip = 0, keep = () => true, onEntry = () => {} } = {}) {
   const made = new Set();
   const mkdirs = (d) => {
     if (made.has(d)) return;
     try { FS.mkdirTree(d); } catch (e) {}
     made.add(d);
   };
-  const at = (p) => (root.endsWith('/') ? root : root + '/') + p.replace(/^\.?\/+/, '').replace(/\/+$/, '');
+  const rel = (p) => p.replace(/^\.?\/+/, '').replace(/\/+$/, '').split('/').slice(strip).join('/');
+  const at = (r) => (root.endsWith('/') ? root : root + '/') + r;
   untar(bytes, (e) => {
-    const p = at(e.path);
+    const r = rel(e.path);
+    if (!r || !keep(r)) return;
+    const p = at(r);
     const dir = p.slice(0, p.lastIndexOf('/')) || '/';
-    if (e.type === 'dir') { mkdirs(p); return; }
-    mkdirs(dir);
-    if (e.type === 'symlink') {
-      try { FS.unlink(p); } catch (_) {}
-      FS.symlink(e.link, p);
-    } else if (e.type === 'link') {
-      FS.writeFile(p, FS.readFile(at(e.link)));
-    } else {
-      FS.writeFile(p, e.data);
-      if (e.mode & 0o111) FS.chmod(p, 0o755);
+    if (e.type === 'dir') mkdirs(p);
+    else {
+      mkdirs(dir);
+      if (e.type === 'symlink') {
+        try { FS.unlink(p); } catch (_) {}
+        FS.symlink(e.link, p);
+      } else if (e.type === 'link') {
+        FS.writeFile(p, FS.readFile(at(rel(e.link))));
+      } else {
+        FS.writeFile(p, e.data);
+        if (e.mode & 0o111) FS.chmod(p, 0o755);
+      }
     }
+    onEntry(r);
   });
 }

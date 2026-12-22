@@ -328,6 +328,13 @@ export class Kernel {
   }
 }
 
+function errorText(e) {
+  if (e && e.message) return e.message;
+  if (e && e.code) return e.code;
+  if (e && e.errno !== undefined) return `errno ${e.errno}`;
+  return String(e);
+}
+
 function normalize(p) {
   const out = [];
   for (const s of p.split('/')) {
@@ -426,7 +433,7 @@ export class JsProgram {
     };
     Promise.resolve().then(() => this.run(ctx)).then(
       (code) => { for (const e of io) if (e instanceof FileEnd) e.close(); proc.terminate(code | 0); },
-      (e) => { ctx.write(2, String(e && e.message ? e.message : e) + '\n'); proc.terminate(1); },
+      (e) => { ctx.write(2, `${proc.argv[0]}: ${errorText(e)}\n`); proc.terminate(1); },
     );
   }
 }
