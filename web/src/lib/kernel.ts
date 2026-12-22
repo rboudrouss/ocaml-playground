@@ -1,4 +1,6 @@
 export type Entry = { name: string; path: string; dir: boolean; children?: Entry[] };
+import type { FileEntry } from "./files";
+
 export type Packages = { names: string[]; installed: Record<string, string>; base: string[] };
 type Listener = (m: any) => void;
 
@@ -33,7 +35,7 @@ export class KernelClient {
     return () => this.listeners.delete(l);
   }
 
-  start = (proxy: string) => this.call<boolean>("start", { proxy });
+  start = (proxy: string, temporary: boolean) => this.call<boolean>("start", { proxy, temporary });
   tree = (dir: string) => this.call<Entry[]>("tree", dir);
   read = (path: string) => this.call<string>("read", path);
   write = (path: string, text: string) => this.call<void>("write", path, text);
@@ -46,6 +48,13 @@ export class KernelClient {
   eof = (pid: number) => this.call<void>("eof", pid);
   interrupt = (pid: number) => this.call<void>("interrupt", pid);
   reset = () => this.call<void>("reset");
+  files = (dir: string) => this.call<FileEntry[]>("files", dir);
+  importFiles = (dir: string, entries: FileEntry[]) => this.call<void>("importFiles", dir, entries);
+  freeFolder = (dir: string, name: string, entries: FileEntry[]) => this.call<string>("freeFolder", dir, name, entries);
+  readBytes = (path: string) => this.call<Uint8Array>("readBytes", path);
+  exists = (path: string) => this.call<boolean>("exists", path);
+  template = () => this.call<void>("template");
+  keep = () => this.call<[string, string][]>("keep");
 
   // runs argv; onOut receives its output; resolves to the exit code
   async exec(argv: string[], onOut: (data: string, fd: number) => void, opts: { cwd?: string } = {}) {

@@ -1,4 +1,5 @@
-import { copyFileSync, createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
@@ -6,6 +7,40 @@ import { type Connect, defineConfig, type Plugin } from "vite";
 import { assets, types } from "./assets.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+function buildInfo() {
+  const git = (args: string) => {
+    try { return execSync(`git ${args}`, { cwd: root, encoding: "utf8" }).trim(); } catch { return ""; }
+  };
+  const makefile = readFileSync(join(root, "Makefile"), "utf8");
+  const vars = Object.fromEntries([...makefile.matchAll(/^([\w-]+) := (.*)$/gm)].map((m) => [m[1], m[2]]));
+  const expand = (v: string) => v.replace(/\$\(([\w-]+)\)/g, (_, n) => vars[n] ?? "");
+  const versions = Object.entries(vars)
+    .filter(([k]) => k.endsWith("_URL"))
+    .map(([k, v]) => [k.slice(0, -4), /-(\d+(?:\.\d+)+)(?:\.src)?\.(?:tar|tbz)/.exec(expand(v))?.[1]])
+    .filter(([, v]) => v);
+  const patches = readdirSync(join(root, "deps")).reduce((n, d) => {
+    const p = join(root, "deps", d, "patches");
+    return n + (existsSync(p) ? readdirSync(p).filter((f) => f.endsWith(".patch")).length : 0);
+  }, 0);
+  return {
+    commit: git("describe --always --dirty --abbrev=10"),
+    date: git("log -1 --format=%cI"),
+    built: new Date().toISOString(),
+    versions: Object.fromEntries(versions),
+    patches,
+  };
+}
+const build = buildInfo();
+
+function versionFile(): Plugin {
+  return {
+    name: "version-file",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ commit: build.commit, built: build.built }) });
+    },
+  };
+}
+
 // the programs of the kernel and the base image, from their build directories
 function kernelAssets(): Plugin {
   let outDir = "dist";
@@ -51,7 +86,8 @@ function kernelAssets(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), kernelAssets()],
+  plugins: [react(), kernelAssets(), versionFile()],
+  define: { __OW_BUILD__: JSON.stringify(build) },
   server: { fs: { allow: [root] } },
   worker: { format: "es" },
   build: { target: "es2022" },

@@ -11,7 +11,11 @@ let FS;
 let env;
 let baseInstalled = new Set();
 let installedStamp = '';
+let temporary = false;
 const live = new Map();
+const tab = Math.random().toString(36).slice(2);
+const channel = new BroadcastChannel('ocaml-web');
+channel.onmessage = (e) => { if (!temporary && e.data.tab !== tab) post({ t: 'stale', what: e.data.what }); };
 
 const post = (m) => self.postMessage(m);
 const progress = (msg) => post({ t: 'progress', msg });
@@ -29,6 +33,7 @@ async function load(name) {
 
 const isDir = (p) => { try { return FS.isDir(FS.stat(p).mode); } catch (e) { return false; } };
 const exists = (p) => { try { FS.lstat(p); return true; } catch (e) { return false; } };
+const skipBuild = (p, n) => n === '_build' || n === '.git';
 const ls = (d) => { try { return FS.readdir(d).filter((n) => n !== '.' && n !== '..').sort(); } catch (e) { return []; } };
 
 function walk(dir, skip, out = []) {
@@ -45,10 +50,11 @@ function walk(dir, skip, out = []) {
 
 let saveTimer = null;
 function saveWorkSoon() {
+  if (temporary) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    const entries = walk('/work', (p, n) => n === '_build' || n === '.git');
-    await idbPut('work', await gzip(tar(entries)));
+    await idbPut('work', await gzip(tar(walk('/work', skipBuild))));
+    channel.postMessage({ tab, what: 'work' });
   }, 500);
 }
 
@@ -60,6 +66,7 @@ function installedNow() {
 }
 
 async function saveOpamIfChanged() {
+  if (temporary) return;
   const stamp = installedNow();
   if (stamp === installedStamp) return;
   installedStamp = stamp;
@@ -74,6 +81,7 @@ async function saveOpamIfChanged() {
   }
   if (exists('/opam/.ow/index.tar.gz')) entries.push({ path: 'opam/.ow/index.tar.gz', type: 'file', data: FS.readFile('/opam/.ow/index.tar.gz') });
   await idbPut('opam', await gzip(tar(entries)));
+  channel.postMessage({ tab, what: 'opam' });
 }
 
 async function restore() {
@@ -86,15 +94,49 @@ async function restore() {
     progress('Restoring the package index');
     untarInto(FS, await gunzip(FS.readFile('/opam/.ow/index.tar.gz')), '/opam/repo');
   }
+  installedStamp = installedNow();
+  if (temporary) { FS.mkdirTree('/work'); return; }
   const work = await idbGet('work');
   if (work) untarInto(FS, await gunzip(work));
-  else for (const [p, s] of Object.entries(template)) write('/work/' + p, s);
-  installedStamp = installedNow();
+  else writeTemplate('/work');
 }
 
-function write(path, text) {
+function writeTemplate(root) {
+  for (const [p, s] of Object.entries(template)) write(`${root}/${p}`, s);
+}
+
+const filesOf = (dir) => walk(dir, skipBuild).filter((e) => e.type === 'file').map((e) => ({ path: e.path.slice(dir.length), data: e.data }));
+
+const equal = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+function holds(dir, entries) {
+  if (!isDir(dir)) return false;
+  const theirs = new Map(entries.map((e) => [e.path, e.data]));
+  const mine = filesOf(dir);
+  return mine.length === entries.length && mine.every((e) => theirs.has(e.path) && equal(theirs.get(e.path), e.data));
+}
+
+function freeName(root, name, entries) {
+  const dot = entries ? -1 : name.lastIndexOf('.');
+  const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+  let to = name;
+  for (let i = 2; exists(`${root}/${to}`) && !(entries && holds(`${root}/${to}`, entries)); i++) to = `${stem}_${i}${ext}`;
+  return to;
+}
+
+function copyTree(from, to) {
+  if (isDir(from)) {
+    FS.mkdirTree(to);
+    for (const n of ls(from)) if (!skipBuild(from, n)) copyTree(`${from}/${n}`, `${to}/${n}`);
+  } else {
+    FS.writeFile(to, FS.readFile(from));
+    FS.chmod(to, FS.stat(from).mode & 0o777);
+  }
+}
+
+function write(path, data) {
   FS.mkdirTree(path.slice(0, path.lastIndexOf('/')) || '/');
-  FS.writeFile(path, text);
+  FS.writeFile(path, data);
 }
 
 function removeTree(p) {
@@ -131,7 +173,8 @@ function foreground(p) {
 }
 
 const api = {
-  async start({ proxy }) {
+  async start({ proxy, temporary: t = false }) {
+    temporary = t;
     progress('Downloading the OCaml toolchain');
     const bundles = await Promise.all(['base', 'cc'].map(async (b) => new Uint8Array(await (await fetch(asset(`bundle/${b}.tar.gz`))).arrayBuffer())));
     k = await boot({ load, bundles });
@@ -150,6 +193,38 @@ const api = {
   remove(path) { removeTree(path); saveWorkSoon(); },
   rename(a, b) { FS.rename(a, b); saveWorkSoon(); },
   async reset() { await idbPut('work', null); await idbPut('opam', null); },
+  files: (dir) => filesOf(dir),
+  importFiles(dir, entries) {
+    for (const e of entries) write(`${dir}/${e.path}`, e.data);
+    saveWorkSoon();
+  },
+  freeFolder: (dir, name, entries) => `${dir}/${freeName(dir, name, entries)}`,
+  readBytes: (path) => FS.readFile(path),
+  template() { writeTemplate('/work'); saveWorkSoon(); },
+  async keep() {
+    const root = '/tmp/keep';
+    if (exists(root)) removeTree(root);
+    FS.mkdirTree(root);
+    const saved = await idbGet('work');
+    if (saved) untarInto(FS, await gunzip(saved), root, { strip: 1 });
+    else writeTemplate(root);
+    const placed = [];
+    for (const n of ls('/work')) {
+      if (skipBuild('/work', n)) continue;
+      const from = `/work/${n}`;
+      const to = freeName(root, n, isDir(from) ? filesOf(from) : null);
+      if (!exists(`${root}/${to}`)) copyTree(from, `${root}/${to}`);
+      placed.push([n, to]);
+    }
+    const entries = walk(root, skipBuild).map((e) => ({ ...e, path: 'work' + e.path.slice(root.length - 1) }));
+    await idbPut('work', await gzip(tar(entries)));
+    removeTree(root);
+    temporary = false;
+    installedStamp = '';
+    await saveOpamIfChanged();
+    channel.postMessage({ tab, what: 'work' });
+    return placed;
+  },
   packages() {
     const names = ls('/opam/repo/packages');
     const installed = {};

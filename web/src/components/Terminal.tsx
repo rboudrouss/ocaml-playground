@@ -3,14 +3,16 @@ import { Terminal as Xterm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { kernel } from "../lib/kernel";
+import { type Theme, terminalTheme } from "../lib/theme";
 
 export type TerminalHandle = { run: (command: string) => void; focus: () => void };
 
 // an xterm talking to `sh -i` in the kernel, with a line discipline of its own
-export const Terminal = forwardRef<TerminalHandle, { visible: boolean }>(function Terminal({ visible }, ref) {
+export const Terminal = forwardRef<TerminalHandle, { visible: boolean; theme: Theme }>(function Terminal({ visible, theme }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<TerminalHandle>({ run: () => {}, focus: () => {} });
   const fit = useRef<FitAddon | null>(null);
+  const xterm = useRef<Xterm | null>(null);
   useImperativeHandle(ref, () => ({ run: (c) => api.current.run(c), focus: () => api.current.focus() }));
 
   useEffect(() => {
@@ -19,8 +21,9 @@ export const Terminal = forwardRef<TerminalHandle, { visible: boolean }>(functio
       cursorBlink: true,
       fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
       fontSize: 13,
-      theme: { background: "#1e1e1e" },
+      theme: terminalTheme(theme),
     });
+    xterm.current = term;
     const f = new FitAddon();
     fit.current = f;
     term.loadAddon(f);
@@ -106,6 +109,7 @@ export const Terminal = forwardRef<TerminalHandle, { visible: boolean }>(functio
     return () => { disposed = true; ro.disconnect(); term.dispose(); };
   }, []);
 
+  useEffect(() => { if (xterm.current) xterm.current.options.theme = terminalTheme(theme); }, [theme]);
   useEffect(() => { if (visible) try { fit.current?.fit(); } catch (e) { /* hidden */ } }, [visible]);
 
   return <div className="terminal" ref={host} />;

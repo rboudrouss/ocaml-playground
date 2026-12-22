@@ -100,12 +100,14 @@ type Props = {
   extraKeys?: { key: string; run: () => boolean }[];
   goto?: { line: number; col: number } | null;
   onDefinition?: (path: string, line: number, col: number) => void;
+  dark?: boolean;
 };
 
-export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = [], goto, onDefinition = () => {} }: Props) {
+export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = [], goto, onDefinition = () => {}, dark = true }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lint = useRef(new Compartment());
+  const theme = useRef(new Compartment());
   const cbs = useRef({ onChange, onSave, onDefinition });
   cbs.current = { onChange, onSave, onDefinition };
 
@@ -126,7 +128,7 @@ export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = 
         highlightSelectionMatches(),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         language(path),
-        oneDark,
+        theme.current.of(dark ? oneDark : []),
         lintGutter(),
         lint.current.of([]),
         EditorState.tabSize.of(2),
@@ -176,6 +178,10 @@ export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = 
       ),
     });
   }, [diagnostics, path]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: theme.current.reconfigure(dark ? oneDark : []) });
+  }, [dark]);
 
   useEffect(() => {
     const v = view.current;
