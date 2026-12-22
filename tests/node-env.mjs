@@ -5,7 +5,7 @@ import { SinkEnd, SourceEnd } from '../kernel/kernel.mjs';
 import { boot, defaultEnv } from '../kernel/boot.mjs';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
-const dirs = { ocamlrun: 'runtime/out', dune: 'dune-wasm/out', opam: 'opam-wasm/out' };
+const dirs = { ocamlrun: 'runtime/out', dune: 'dune-wasm/out', opam: 'opam-wasm/out', ocamllsp: 'lsp-wasm/out' };
 
 export async function load(name) {
   const factory = (await import(path.join(root, dirs[name], name + '.js'))).default;
@@ -13,8 +13,8 @@ export async function load(name) {
   return { factory, module };
 }
 
-export async function makeKernel({ bundles = [path.join(root, 'out/bundle/base.tar.gz')] } = {}) {
-  return boot({ load, bundles: bundles.map((f) => new Uint8Array(fs.readFileSync(f))) });
+export async function makeKernel({ bundles = [path.join(root, 'out/bundle/base.tar.gz')], programs } = {}) {
+  return boot({ load, bundles: bundles.map((f) => new Uint8Array(fs.readFileSync(f))), programs });
 }
 
 export function writeTree(FS, dir, files) {

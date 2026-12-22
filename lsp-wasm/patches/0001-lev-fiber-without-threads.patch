@@ -1,0 +1,116 @@
+diff --git a/submodules/lev/lev-fiber/src/lev_fiber.ml b/submodules/lev/lev-fiber/src/lev_fiber.ml
+index 55a1125..a87072c 100644
+--- a/submodules/lev/lev-fiber/src/lev_fiber.ml
++++ b/submodules/lev/lev-fiber/src/lev_fiber.ml
+@@ -90,7 +90,7 @@ module Process_watcher = struct
+   let create loop queue =
+     let table = Process_table.create loop in
+     let watcher =
+-      if Sys.win32 then
++      if true then
+         let reap timer =
+           Process_table.reap table queue;
+           if Process_table.is_empty table then Lev.Timer.stop timer loop
+@@ -166,76 +166,32 @@ module State = struct
+ end
+ 
+ module Thread = struct
+-  type job =
+-    | Job : {
+-        run : unit -> 'a;
+-        status : thread_job_status ref;
+-        ivar :
+-          ('a, [ `Exn of Exn_with_backtrace.t | `Cancelled ]) result
+-          Fiber.Ivar.t;
+-      }
+-        -> job
+-
+-  type nonrec t = { worker : job Worker.t; scheduler : t }
+-
+-  let create =
+-    let finish_job t fill =
+-      Mutex.lock t.thread_mutex;
+-      Queue.push t.thread_jobs fill;
+-      Mutex.unlock t.thread_mutex;
+-      Lev.Async.send t.async t.loop
+-    in
+-    fun () ->
+-      let+ t = Fiber.Var.get_exn t in
+-      let do_no_raise (Job { run; status; ivar }) =
+-        let res =
+-          match Exn_with_backtrace.try_with run with
+-          | Ok x -> Ok x
+-          | Error exn -> Error (`Exn exn)
+-        in
+-        finish_job t { status; ivar = Fiber.Fill (ivar, res) }
+-      in
+-      let worker =
+-        Worker.create ~do_no_raise ~spawn_thread:(fun f -> Thread.create f ())
+-      in
+-      t.thread_workers <- Worker worker :: t.thread_workers;
+-      { worker; scheduler = t }
++  type nonrec t = { scheduler : t; mutable stopped : bool }
++
++  let create () =
++    let+ scheduler = Fiber.Var.get_exn t in
++    { scheduler; stopped = false }
+ 
+   type 'a task = {
+     ivar :
+       ('a, [ `Exn of Exn_with_backtrace.t | `Cancelled ]) result Fiber.Ivar.t;
+-    task : Worker.task;
+-    status : thread_job_status ref;
+-    loop : Lev.Loop.t;
+   }
+ 
+   let task (t : t) ~f =
+-    let ivar = Fiber.Ivar.create () in
+-    let status = ref Active in
+-    match Worker.add_work t.worker (Job { run = f; status; ivar }) with
+-    | Error `Stopped -> Error `Stopped
+-    | Ok task ->
+-        Lev.Loop.ref t.scheduler.loop;
+-        Ok { ivar; task; status; loop = t.scheduler.loop }
++    if t.stopped then Error `Stopped
++    else
++      let ivar = Fiber.Ivar.create () in
++      let res =
++        match Exn_with_backtrace.try_with f with
++        | Ok x -> Ok x
++        | Error exn -> Error (`Exn exn)
++      in
++      Queue.push t.scheduler.queue (Fiber.Fill (ivar, res));
++      Ok { ivar }
+ 
+   let await task = Fiber.Ivar.read task.ivar
+-
+-  let cancel task =
+-    match !(task.status) with
+-    | Cancelled | Complete -> Fiber.return ()
+-    | Active ->
+-        Lev.Loop.unref task.loop;
+-        task.status := Cancelled;
+-        Worker.cancel_if_not_consumed task.task;
+-        Fiber.Ivar.fill task.ivar (Error `Cancelled)
+-
+-  let close t =
+-    t.scheduler.thread_workers <-
+-      (let id = Worker.id t.worker in
+-       List.filter t.scheduler.thread_workers ~f:(fun (Worker w) ->
+-           let id' = Worker.id w in
+-           not (Worker.Id.equal id id')));
+-    Worker.complete_tasks_and_stop t.worker
++  let cancel _ = Fiber.return ()
++  let close t = t.stopped <- true
+ end
+ 
+ module Timer = struct
+@@ -1214,7 +1170,7 @@ let run (type a) ?(sigpipe = `Inherit)
+   Lev.Loop.unref lev_loop;
+   let process_watcher = Process_watcher.create lev_loop queue in
+   let signal_watcher =
+-    if Sys.win32 then None
++    if true then None
+     else
+       let sigchld_watcher =
+         match process_watcher.watcher with

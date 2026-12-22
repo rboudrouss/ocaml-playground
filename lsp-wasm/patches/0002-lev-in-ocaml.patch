@@ -1,0 +1,29 @@
+diff --git a/ocaml-lsp-server/dune b/ocaml-lsp-server/dune
+index 6398670..38e4e79 100644
+--- a/ocaml-lsp-server/dune
++++ b/ocaml-lsp-server/dune
+@@ -22,22 +22,7 @@
+    (libraries unix dyn stdune threads.posix fiber lev lev_fiber_util)))
+  (subdir
+   lev
+-  (copy_files# %{project_root}/submodules/lev/lev/vendor/*.c)
+-  (copy_files#
+-   %{project_root}/submodules/lev/lev/vendor/{ev,ev_vars,ev_wrap}.h)
+-  (copy_files# %{project_root}/submodules/lev/lev/src/*.{ml,mli,c,h})
++  (copy_files# %{project_root}/submodules/lev/lev/src/*.{ml,mli})
+   (library
+    (name lev)
+-   (synopsis "libev bindings")
+-   (libraries unix)
+-   (foreign_stubs
+-    (language c)
+-    (extra_deps
+-     ev_kqueue.c
+-     ev_epoll.c
+-     ev_iouring.c
+-     ev_poll.c
+-     ev_port.c
+-     ev_select.c
+-     ev_win32.c)
+-    (names lev_stubs ev)))))
++   (libraries unix))))

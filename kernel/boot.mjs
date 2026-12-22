@@ -4,7 +4,7 @@ import { untarInto, gunzip } from './tar.mjs';
 
 // load(name) -> { factory, module: WebAssembly.Module } for ocamlrun, dune and opam;
 // bundles: tar (or tar.gz) images of / to unpack
-export async function boot({ load, bundles = [] }) {
+export async function boot({ load, bundles = [], programs = ['dune', 'opam'] }) {
   const ocamlrun = await load('ocamlrun');
   const root = await ocamlrun.factory({
     noInitialRun: true,
@@ -21,7 +21,7 @@ export async function boot({ load, bundles = [] }) {
     const bytes = b[0] === 0x1f && b[1] === 0x8b ? await gunzip(b) : b;
     untarInto(FS, bytes);
   }
-  for (const name of ['dune', 'opam']) {
+  for (const name of programs) {
     const p = await load(name);
     k.register('/opam/bin/' + name, new EmscriptenProgram(p.factory, p.module));
   }
