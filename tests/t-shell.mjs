@@ -19,5 +19,7 @@ await send('Printf.printf "answer %d\\n%!" x;;\n');
 await send('#quit;;\n');
 await send('echo back in sh $?\n');
 await send('exit 3\n');
-console.log('exit', await proc.done);
+const code = await proc.done;
+console.log('exit', code);
 console.log(out);
+process.exit(code === 3 && out.includes('answer 42') && out.includes('back in sh 0') ? 0 : 1);
