@@ -14,12 +14,35 @@ Everything runs client-side in WebAssembly, built with ocaml-emcc. Programs are 
 | `ocamllsp` | ocaml-lsp-server built for wasm, its libev replaced by `Unix.select` |
 | `sh` | dash, whose `fork` the kernel emulates by copying the process (ASYNCIFY) |
 | `ocamlyacc`, `make`, `sed`, `awk`, `grep`, `find`, `xargs`, `diff`, `cmp`, GNU coreutils | the C programs, built for the kernel |
-| `cc`, `gcc` | clang and wasm-ld 23 built for the kernel: objects are wasm64, libraries and executables are side modules |
+| `cc`, `gcc` | clang and wasm-ld 23 built for the kernel: objects are wasm64, libraries and executables are side modules. `-lgmp`, `-lmpfr`, `-lz`, `-lsqlite3`, `-lexpat` and their `pkg-config` |
 | `tar`, `curl`, `which`, `uname`, `pkg-config` | JavaScript |
 
-Packages are built from source: dune packages, packages built with `make` or with topkg (ocamlfind, ocamlbuild), and their C stubs. Stubs are loaded by `ocamlrun` with `dlopen` and use its C library. Packages that need a system library (gmp, libffi…) fail. Bytecode executables of the host switch and those built in the page run as they are, so do C executables built in the page.
+Packages are built from source: dune packages, packages built with `make` or with topkg (ocamlfind, ocamlbuild), and their C stubs. Stubs are loaded by `ocamlrun` with `dlopen` and use its C library. The C libraries gmp, mpfr, zlib, sqlite3 and expat are there (zarith, camlzip, sqlite3…), built by ocaml-emcc's recipes. Packages that need another system library (libffi, openssl…) fail. Bytecode executables of the host switch and those built in the page run as they are, so do C executables built in the page.
 
-The project in `/work` and the installed packages are kept in IndexedDB.
+The files in `/work` and the installed packages are kept in IndexedDB.
+
+## Files, links and sessions
+
+| | |
+| --- | --- |
+| Import | files, folders and zip, tar or tar.gz archives, from the explorer or dropped on the page. Folders and archives go to a new folder when the name is taken |
+| GitHub | a public repository or one of its folders, `owner/repo[@ref][:folder]` or its URL, fetched through jsDelivr. Also the URL of an archive |
+| Download | a file, a folder or all files as a zip |
+| Share | a link carrying a file, its dune project or all files. Folders imported from GitHub can be referenced instead, then only the files changed since travel. Installed packages are installed again when the link opens. *Embed* gives an iframe |
+| Examples | projects to add to your files, or to open from a link |
+| (i) | versions of the programs, the commit of the site, what the browser supports, storage, the download proxy, the theme, shortcuts, deleting all data |
+
+A link opens a temporary session: its files live in the tab and your saved files stay untouched. *Keep a copy* adds them to your files, *Back to my files* leaves.
+
+| URL | Opens |
+| --- | --- |
+| `#files=…` | the files of a share link, compressed |
+| `?open=SPEC` | a GitHub repository, one of its folders or an archive's URL, repeatable |
+| `?pkg=NAME[.VERSION]` | an opam package installed on opening, repeatable |
+| `?file=PATH` | the file shown, relative to `/work` |
+| `?example=NAME` | an example (`hello`, `effects`, `cstubs`, `json`) |
+| `?embed` | the editor and the terminal only, for an iframe |
+| `?temp` | a temporary session with the starter project |
 
 ## Requirements
 
@@ -39,7 +62,7 @@ make site  # the static site in web/dist
 
 The Makefile lists its targets and variables (`SWITCH`, `EMSDK`, `BUILD`, `JOBS`…), which an unversioned `config.mk` may set. LLVM is by far the longest build and needs the most disk.
 
-`deps/` holds the changes to the projects built for the kernel (OCaml, dune, ocaml-lsp-server, GNU make, findutils, dash), as patches applied to their release archives. They are programs, not libraries of an OCaml program, so ocaml-emcc's recipes do not apply.
+`deps/` holds the changes to the projects built for the kernel (OCaml, dune, ocaml-lsp-server, GNU make, findutils, dash), as patches applied to their release archives. They are programs, not libraries of an OCaml program, so ocaml-emcc's recipes do not apply. The C libraries are built by ocaml-emcc's recipes, refined in `deps/recipes`.
 
 ## Deploying
 
@@ -47,14 +70,14 @@ The site is [ocaml.rboud.com](https://ocaml.rboud.com/). `make deploy` uploads t
 
 ## Network
 
-opam.ocaml.org and most source hosts do not send CORS headers. Downloads go through the proxy set in the settings (default: `/proxy/` of the site), except for raw.githubusercontent.com and api.github.com. Checksums are verified in the page, so the proxy needs no trust. The deployed proxy serves only same-origin requests to opam.ocaml.org and a few source hosts (`web/cloudflare.js`).
+opam.ocaml.org and most source hosts do not send CORS headers. Downloads go through the proxy set in the (i) panel (default: `/proxy/` of the site), except for raw.githubusercontent.com and api.github.com. Checksums are verified in the page, so the proxy needs no trust. The deployed proxy serves only same-origin requests to opam.ocaml.org and a few source hosts (`web/cloudflare.js`).
 
 ## Tests
 
 | | |
 | --- | --- |
-| `make test` | the kernel in node (`tests/`): ocamlc, the shell, dune, opam, ocaml-lsp, the C tools, C stubs |
-| `make test-pkgs PKGS="…"` | package installs in node |
+| `make test` | the kernel in node (`tests/`): ocamlc, the shell, dune, opam, ocaml-lsp, the C tools, C stubs, the C libraries |
+| `make test-pkgs PKGS="…"` | package installs in node, and a program using zarith, sqlite3 or camlzip |
 | `make e2e` | the IDE in Chromium with Playwright (`web/e2e/`), against a dev server or `E2E_URL` |
 
 ## License
