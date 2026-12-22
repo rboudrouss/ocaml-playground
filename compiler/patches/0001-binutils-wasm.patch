@@ -1,0 +1,45 @@
+--- a/utils/binutils.ml
++++ b/utils/binutils.ml
+@@ -649,6 +649,33 @@
+     {symbol_offset; defines_symbol}
+ end
+ 
++module Wasm = struct
++
++  let read ic =
++    let len = in_channel_length ic in
++    let rec leb shift acc =
++      let b = input_byte ic in
++      let acc = acc lor ((b land 0x7f) lsl shift) in
++      if b land 0x80 = 0 then acc else leb (shift + 7) acc
++    in
++    let functions = Hashtbl.create 64 in
++    seek_in ic 8;
++    while pos_in ic < len do
++      let id = input_byte ic in
++      let size = leb 0 0 in
++      let next = pos_in ic + size in
++      if id = 7 then
++        for _ = 1 to leb 0 0 do
++          let name = really_input_string ic (leb 0 0) in
++          let kind = input_byte ic in
++          ignore (leb 0 0);
++          if kind = 0 then Hashtbl.replace functions name ()
++        done;
++      seek_in ic next
++    done;
++    {defines_symbol = Hashtbl.mem functions; symbol_offset = (fun _ -> None)}
++end
++
+ let read ic =
+   seek_in ic 0;
+   let magic = really_input_string ic 4 in
+@@ -662,6 +691,8 @@
+       Mach_O.read ic
+   | 'M', 'Z', _, _ ->
+       FlexDLL.read ic
++  | '\x00', 'a', 's', 'm' ->
++      Wasm.read ic
+   | _ ->
+       raise (Error (Unrecognized magic))
+ 

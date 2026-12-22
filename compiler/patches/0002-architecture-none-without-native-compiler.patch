@@ -1,0 +1,11 @@
+--- a/configure
++++ b/configure
+@@ -19135,6 +19135,8 @@
+     native_compiler=true ;;
+ esac
+ 
++$native_compiler || arch=none
++
+ if $native_compiler
+ then :
+   default_build_target=world.opt
