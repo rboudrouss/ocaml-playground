@@ -1,4 +1,3 @@
-// node e2e/smoke.mjs [URL]: build, run, a package from opam, a diagnostic
 import { createRequire } from "node:module";
 import { join } from "node:path";
 

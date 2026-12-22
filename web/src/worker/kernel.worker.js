@@ -52,7 +52,8 @@ function saveWorkSoon() {
 }
 
 function installedNow() {
-  return ls('/opam/.ow/installed').map((n) => {
+  const index = exists('/opam/.ow/index.tar.gz') ? FS.stat('/opam/.ow/index.tar.gz').mtime.getTime() : 0;
+  return index + ' ' + ls('/opam/.ow/installed').map((n) => {
     try { return n + '.' + FS.readFile(`/opam/.ow/installed/${n}/version`, { encoding: 'utf8' }).trim(); } catch (e) { return n; }
   }).join(' ');
 }
@@ -123,7 +124,7 @@ const api = {
     const bundle = new Uint8Array(await (await fetch(asset('bundle/base.tar.gz'))).arrayBuffer());
     k = await boot({ load, bundles: [bundle], programs: ['dune', 'opam', 'ocamllsp'] });
     FS = k.rootFS;
-    k.onCommand = () => { post({ t: 'changed' }); saveWorkSoon(); };
+    k.onCommand = () => { post({ t: 'changed' }); saveWorkSoon(); saveOpamIfChanged(); };
     baseInstalled = new Set(ls('/opam/.ow/installed'));
     env = { ...defaultEnv, OW_PROXY: proxy || '', TERM: 'xterm-256color' };
     await restore();
