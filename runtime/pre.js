@@ -3,8 +3,7 @@ Module['preRun'] = [].concat(Module['preRun'] || [], function () {
 });
 Module['onRuntimeInitialized'] = (function (next) {
   return function () {
-    // ocamlrun then reads the bytecode named by its first argument
-    try {
+    if (Module['owGeneric']) try {
       FS.readdir('/ocaml').forEach(function (f) { if (f !== '.' && f !== '..') FS.unlink('/ocaml/' + f); });
     } catch (e) {}
     if (Module['owProc']) Module['owProc'].runtimeInitialized(Module, FS);

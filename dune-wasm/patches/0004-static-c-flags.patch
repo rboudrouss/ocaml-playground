@@ -1,0 +1,21 @@
+diff --git a/vendor/ocaml-lmdb/flags/dune b/vendor/ocaml-lmdb/flags/dune
+index e6746d7..7008563 100644
+--- a/vendor/ocaml-lmdb/flags/dune
++++ b/vendor/ocaml-lmdb/flags/dune
+@@ -1,4 +1,4 @@
+ (rule
+  (with-stdout-to
+   c_flags.sexp
+-  (run %{ocaml} %{dep:gen_c_flags.ml} %{ocaml-config:ccomp_type})))
++  (echo "()")))
+diff --git a/vendor/sha/flags/dune b/vendor/sha/flags/dune
+index 98a787d..b3ebeaa 100644
+--- a/vendor/sha/flags/dune
++++ b/vendor/sha/flags/dune
+@@ -1,5 +1,4 @@
+ (rule
+  (with-stdout-to
+   c_flags.sexp
+-  (run %{ocaml} %{dep:c_flags.ml})))
+-
++  (echo "(-O3)")))

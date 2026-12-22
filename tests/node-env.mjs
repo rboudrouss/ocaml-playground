@@ -20,7 +20,7 @@ export async function makeKernel() {
     },
   });
   const FS = rootModule.FS;
-  const ocamlrun = new EmscriptenProgram(createOcamlrun, wasmModule);
+  const ocamlrun = new EmscriptenProgram(createOcamlrun, wasmModule, { generic: true });
   const k = new Kernel({ rootFS: FS, ocamlrun });
   for (const d of k.shared) try { FS.mkdirTree(d); } catch (e) {}
   installCoreutils(k);
@@ -30,6 +30,12 @@ export async function makeKernel() {
   for (const n of ['unixbyt', 'camlstrbyt', 'threads', 'camlruntime_eventsbyt'])
     FS.writeFile(`/opam/lib/ow-stublibs/dll${n}.so`, empty);
   return k;
+}
+
+export async function addDune(k, dir) {
+  const createDune = require(path.join(dir, 'dune.js'));
+  const mod = await WebAssembly.compile(fs.readFileSync(path.join(dir, 'dune.wasm')));
+  k.register('/opam/bin/dune', new EmscriptenProgram(createDune, mod));
 }
 
 export function copyIn(FS, src, dst, filter = () => true) {

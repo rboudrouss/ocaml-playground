@@ -1,0 +1,28 @@
+diff --git a/otherlibs/stdune/src/terminal_signals.ml b/otherlibs/stdune/src/terminal_signals.ml
+index 65059f6..fef26ac 100644
+--- a/otherlibs/stdune/src/terminal_signals.ml
++++ b/otherlibs/stdune/src/terminal_signals.ml
+@@ -8,5 +8,8 @@ let signals : Signal.t list =
+ let unblock () =
+   if not Sys.win32
+   then
+-    ignore (Unix.sigprocmask SIG_UNBLOCK (List.map ~f:Signal.to_int signals) : int list)
++    try
++      ignore (Unix.sigprocmask SIG_UNBLOCK (List.map ~f:Signal.to_int signals) : int list)
++    with
++    | Invalid_argument _ -> ()
+ ;;
+diff --git a/src/dune_scheduler/thread0.ml b/src/dune_scheduler/thread0.ml
+index eb858f7..980916d 100644
+--- a/src/dune_scheduler/thread0.ml
++++ b/src/dune_scheduler/thread0.ml
+@@ -27,7 +27,8 @@ let block_signals =
+            Sys.set_signal (Signal.to_int signal) (Signal_handle (fun _ -> ())))
+      in
+      let signos = List.map blocked_signals ~f:Signal.to_int in
+-     ignore (Unix.sigprocmask SIG_BLOCK signos : int list))
++     try ignore (Unix.sigprocmask SIG_BLOCK signos : int list) with
++     | Invalid_argument _ -> ())
+ ;;
+ 
+ let create =

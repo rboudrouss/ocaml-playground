@@ -1,0 +1,12 @@
+diff --git a/vendor/spawn/src/dune b/vendor/spawn/src/dune
+new file mode 100644
+index 0000000..5488fe3
+--- /dev/null
++++ b/vendor/spawn/src/dune
+@@ -0,0 +1,6 @@
++(library
++ (name spawn)
++ (libraries unix)
++ (foreign_stubs
++  (language c)
++  (names spawn_stubs)))

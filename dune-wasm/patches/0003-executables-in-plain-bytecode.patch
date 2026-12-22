@@ -1,0 +1,47 @@
+diff --git a/src/dune_rules/exe.ml b/src/dune_rules/exe.ml
+index 63e1cf7..db5c482 100644
+--- a/src/dune_rules/exe.ml
++++ b/src/dune_rules/exe.ml
+@@ -50,10 +50,8 @@ module Linkage = struct
+   ;;
+ 
+   let custom_with_ext ~ext ocaml_version =
+-    { mode = Ocaml Byte_with_stubs_statically_linked_in
+-    ; ext
+-    ; flags = [ Ocaml.Version.custom_or_output_complete_exe ocaml_version ]
+-    }
++    ignore (ocaml_version : Ocaml.Version.t);
++    { mode = Ocaml Byte; ext; flags = [] }
+   ;;
+ 
+   let custom = custom_with_ext ~ext:Filename.Extension.exe
+@@ -91,7 +89,7 @@ module Linkage = struct
+     | _ ->
+       let link_mode : Link_mode.t =
+         match m with
+-        | Byte_complete -> Byte_with_stubs_statically_linked_in
++        | Byte_complete -> Byte
+         | Other { mode; _ } ->
+           (match mode with
+            | Byte ->
+@@ -103,10 +101,7 @@ module Linkage = struct
+                   runtime system. *)
+                Byte_with_stubs_statically_linked_in
+            | Native -> Native
+-           | Best ->
+-             if Result.is_ok ocaml.ocamlopt
+-             then Native
+-             else Byte_with_stubs_statically_linked_in)
++           | Best -> if Result.is_ok ocaml.ocamlopt then Native else Byte)
+         | Jsoo _ -> assert false (* Handled above *)
+       in
+       let ext =
+@@ -119,7 +114,7 @@ module Linkage = struct
+       in
+       let flags =
+         match m with
+-        | Byte_complete -> [ Ocaml.Version.custom_or_output_complete_exe ocaml.version ]
++        | Byte_complete -> []
+         | Other { kind; _ } ->
+           (match kind with
+            | C -> c_flags

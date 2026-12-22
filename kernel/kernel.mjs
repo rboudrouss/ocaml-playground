@@ -340,9 +340,10 @@ function normalize(p) {
 
 // an emscripten program built with pre.js and library_ow.js
 export class EmscriptenProgram {
-  constructor(factory, wasmModule, { argv0 } = {}) {
+  constructor(factory, wasmModule, { generic = false } = {}) {
     this.factory = factory;
     this.wasmModule = wasmModule;
+    this.generic = generic;
   }
 
   async start(proc) {
@@ -353,6 +354,7 @@ export class EmscriptenProgram {
     };
     const opts = {
       owProc: proc,
+      owGeneric: this.generic,
       noInitialRun: true,
       thisProgram: proc.argv[0],
       instantiateWasm(imports, receive) {
