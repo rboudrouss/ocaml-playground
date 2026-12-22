@@ -40,7 +40,7 @@ export const Terminal = forwardRef<TerminalHandle, { visible: boolean }>(functio
     let lastPrompt = "";
     const start = async () => {
       if (disposed) return;
-      const { pid: p, finished } = await kernel.exec(["sh", "-i"], (data) => {
+      const { pid: p, finished } = await kernel.exec(["sh", "-i", "+m"], (data) => {
         term.write(data);
         const nl = data.lastIndexOf("\n");
         lastPrompt = nl >= 0 ? data.slice(nl + 1) : lastPrompt + data;

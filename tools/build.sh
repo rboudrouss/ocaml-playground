@@ -40,7 +40,7 @@ autotool() {
   local progs
   IFS=, read -ra progs <<< "$prog"
   for p in "${progs[@]}"; do rm -f "$build/$p"; done
-  (cd "$build" && nice -n 19 emmake make -j3 CCLD="emcc $POSIX $KERNEL_C_LINK_FLAGS" >/dev/null)
+  (cd "$build" && nice -n 19 emmake make -j3 CCLD="emcc $POSIX ${LINK_FLAGS:-$KERNEL_C_LINK_FLAGS}" >/dev/null)
   for p in "${progs[@]}"; do
     cp "$build/$p" "$here/out/$(basename "$p").js"
     cp "$build/$p.wasm" "$here/out/$(basename "$p").wasm"
@@ -63,3 +63,5 @@ autotool diffutils 3.10 90e5e93cc724e4ebe12ede80df1634063c7a855692685919bfe60b55
   https://ftp.gnu.org/gnu/diffutils/diffutils-3.10.tar.xz src/diff,src/cmp
 autotool findutils 4.10.0 1387e0b67ff247d2abde998f90dfbf70c1491391a59ddfecb8ae698789f0a4f5 \
   https://ftp.gnu.org/gnu/findutils/findutils-4.10.0.tar.xz find/find,xargs/xargs
+ac_cv_func_tee=yes ac_cv_func_memfd_create=yes LINK_FLAGS=$KERNEL_C_FORK_LINK_FLAGS autotool dash 0.5.13.6 26aac476f476cef391c600cb064417d82a5465d8fc7c4fd56158c276e86538c1 \
+  http://gondor.apana.org.au/~herbert/dash/files/dash-0.5.13.6.tar.gz src/dash --disable-tee --disable-memfd-create

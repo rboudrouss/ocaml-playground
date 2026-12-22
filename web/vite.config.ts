@@ -20,6 +20,7 @@ const programs: Record<string, string> = {
   cmp: "tools/out",
   find: "tools/out",
   xargs: "tools/out",
+  dash: "tools/out",
 };
 const assets: Record<string, string> = { "bundle/base.tar.gz": "out/bundle/base.tar.gz" };
 for (const [name, dir] of Object.entries(programs))

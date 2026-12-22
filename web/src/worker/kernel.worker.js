@@ -124,7 +124,9 @@ const api = {
     const bundle = new Uint8Array(await (await fetch(asset('bundle/base.tar.gz'))).arrayBuffer());
     k = await boot({ load, bundles: [bundle] });
     FS = k.rootFS;
-    k.onCommand = () => { post({ t: 'changed' }); saveWorkSoon(); saveOpamIfChanged(); };
+    k.onExit = (p) => {
+      if (p.parent && live.has(p.parent.pid)) { post({ t: 'changed' }); saveWorkSoon(); saveOpamIfChanged(); }
+    };
     baseInstalled = new Set(ls('/opam/.ow/installed'));
     env = { ...defaultEnv, OW_PROXY: proxy || '', TERM: 'xterm-256color' };
     await restore();

@@ -7,7 +7,7 @@ const dec = new TextDecoder();
 let out = '';
 const input = new SourceEnd(k);
 const sink = new SinkEnd((b) => { out += dec.decode(b); });
-const proc = await k.run(['sh', '-i'], { cwd: '/work', env: defaultEnv, stdin: input, stdout: sink, stderr: sink });
+const proc = await k.run(['sh', '-i', '+m'], { cwd: '/work', env: defaultEnv, stdin: input, stdout: sink, stderr: sink });
 const send = (s) => new Promise((r) => setTimeout(() => { input.push(s); r(); }, 300));
 await send('cd /tmp && pwd\n');
 await send('for i in 1 2\n');

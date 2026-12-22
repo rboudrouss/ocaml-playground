@@ -17,9 +17,12 @@ export const programs = {
   cmp: ['/bin/cmp', '/usr/bin/cmp'],
   find: ['/bin/find', '/usr/bin/find'],
   xargs: ['/bin/xargs', '/usr/bin/xargs'],
-  coreutils: `cut expr tee uniq od comm join paste seq yes nl fold expand unexpand tac md5sum sha1sum sha256sum
-    sha512sum b2sum cksum sum stat readlink realpath du id whoami nproc printenv tsort split csplit truncate sync
-    fmt pr base64 base32 basenc shuf numfmt factor dd timeout head tail wc sort tr link unlink logname arch`
+  dash: ['/bin/sh', '/usr/bin/sh', '/bin/dash', '/usr/bin/dash', '/bin/bash', '/usr/bin/bash'],
+  coreutils: `cat cp mv rm rmdir mkdir ln touch chmod chown chgrp ls dir env basename dirname echo printf test [ true
+    false pwd mktemp date install cut expr tee uniq od comm join paste seq yes nl fold expand unexpand tac md5sum
+    sha1sum sha256sum sha512sum b2sum cksum sum stat readlink realpath du df id whoami nproc printenv tsort split
+    csplit truncate sync fmt pr base64 base32 basenc shuf numfmt factor dd timeout head tail wc sort tr link unlink
+    logname arch mkfifo nice nohup env tty`
     .split(/\s+/).flatMap((n) => ['/bin/' + n, '/usr/bin/' + n]),
 };
 

@@ -1,0 +1,11 @@
+--- a/src/jobs.c	2026-06-13 03:49:51.000000000 +0200
++++ b/src/jobs.c	2026-12-22 06:33:11.164732278 +0100
+@@ -1194,7 +1194,7 @@
+ waitproc(int block, int *status)
+ {
+ 	sigset_t oldmask;
+-	int flags = block == DOWAIT_BLOCK ? 0 : WNOHANG;
++	int flags = block ? 0 : WNOHANG;
+ 	int err;
+ 
+ #if JOBS
