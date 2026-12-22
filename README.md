@@ -46,13 +46,17 @@ cd web && pnpm install && pnpm dev
 
 `pnpm build` writes a static site to `web/dist`.
 
+## Deploying
+
+The site is [ocaml.rboud.com](https://ocaml.rboud.com/). `pnpm run deploy` in `web` uploads the kernel's programs and images to the R2 bucket `ocaml-wasm` (`ocaml-wasm.rboud.com`, `BUCKET` and `ASSETS_URL` to change them), under a directory named after their hash, then deploys the site and its proxy (`cloudflare.js`) as the Worker `ocaml-playground`. The bucket needs a custom domain and a CORS policy allowing the site's origin.
+
 ## Network
 
-opam.ocaml.org and most source hosts do not send CORS headers. Downloads go through the proxy set in the settings (default: `/proxy/` of the dev server), except for raw.githubusercontent.com and api.github.com. Checksums are verified in the page, so the proxy needs no trust. A deployment needs its own proxy, restricted to the opam cache, the index and the source hosts.
+opam.ocaml.org and most source hosts do not send CORS headers. Downloads go through the proxy set in the settings (default: `/proxy/` of the site), except for raw.githubusercontent.com and api.github.com. Checksums are verified in the page, so the proxy needs no trust. The deployed proxy serves only same-origin requests to opam.ocaml.org and a few source hosts (`web/cloudflare.js`).
 
 ## Tests
 
 | | |
 | --- | --- |
 | `tests/t-*.mjs` | the kernel in node: ocamlc, the shell, dune, opam, ocaml-lsp, the C tools, C stubs, package installs (`PKGS="…" node tests/t-pkgs.mjs`) |
-| `web/e2e/*.mjs` | the IDE in Chromium with Playwright, against the dev server |
+| `web/e2e/*.mjs` | the IDE in Chromium with Playwright, against the dev server or the URL given |
