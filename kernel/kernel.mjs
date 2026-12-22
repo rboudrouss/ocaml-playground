@@ -333,7 +333,10 @@ export class Kernel {
         const r = this.resolve(interp, !interp.includes('/'), env, cwd, [interp, ...rest, p, ...argv.slice(1)], depth + 1);
         return r;
       }
-      if (head[0] === 0 && head[1] === 0x61 && head[2] === 0x73 && head[3] === 0x6d) return 'ENOEXEC';
+      if (head[0] === 0 && head[1] === 0x61 && head[2] === 0x73 && head[3] === 0x6d) {
+        const chost = this.programs.get('/usr/lib/ow/chost');
+        return chost ? [chost, ['chost', p, argv[0] ?? p, ...argv.slice(1)], p] : 'ENOEXEC';
+      }
       const sh = this.programs.get('/bin/sh');
       if (sh) return [sh, ['sh', p, ...argv.slice(1)], p];
       return 'ENOEXEC';

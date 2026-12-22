@@ -2,6 +2,7 @@
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
+import { execFileSync } from 'child_process';
 import { closure, packageFiles, opamFile, stripDebug } from './host.mjs';
 import { tar } from '../kernel/tar.mjs';
 
@@ -9,13 +10,16 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const prefix = process.env.OPAM_SWITCH_PREFIX;
 const [out = path.join(here, '../out/bundle/base.tar.gz'), ...rest] = process.argv.slice(2);
 const roots = rest.length ? rest : ['ocaml', 'dune', 'ocaml-options-vanilla', 'base-bigarray', 'base-domains', 'base-effects', 'base-nnp'];
-const skipped = /^lib\/ocaml\/compiler-libs\/.*\.cmt$|^bin\/(ocamldoc|ocamldebug|ocamlcmt|ocamlprof|ocamlcp|ocamlmklib|ocamlmktop)(\.byte)?$|^lib\/ocaml\/expunge$|^lib\/ocaml\/ocamldoc\//;
+const skipped = /^lib\/ocaml\/compiler-libs\/.*\.cmt$|^bin\/(ocamldoc|ocamldebug|ocamlcmt|ocamlprof|ocamlcp|ocamlmktop)(\.byte)?$|^lib\/ocaml\/expunge$|^lib\/ocaml\/ocamldoc\//;
 // ocamlc reads the symbols of these ELF files; programs load wasm ones from ow-stublibs
 function hostStublibs(name) {
   const changes = fs.readFileSync(path.join(prefix, '.opam-switch/install', name + '.changes'), 'utf8');
   return [...changes.matchAll(/"(lib\/(?:ocaml\/)?stublibs\/[^"]+\.so)"/g)]
     .map((m) => ({ rel: m[1], data: fs.readFileSync(path.join(prefix, m[1])), exec: true }));
 }
+// C stubs built in the page see the runtime's wasm64 configuration
+const wasmCaml = path.join(execFileSync('ocaml-emcc', ['--target', 'wasm64', 'env', '--sysroot']).toString().trim(), 'lib/ocaml/caml');
+const header = (rel) => rel.startsWith('lib/ocaml/caml/') && fs.existsSync(path.join(wasmCaml, rel.slice(15)));
 const relocate = (b) => (b.includes(prefix) ? Buffer.from(b.toString('latin1').replaceAll(prefix, '/opam'), 'latin1') : b);
 const isBytecode = (b) => b.length > 16 && b.toString('latin1', b.length - 12).startsWith('Caml1999X');
 
@@ -31,7 +35,8 @@ for (const [name, version] of pkgs) {
     if (skipped.test(f.rel)) continue;
     if (compiler[f.rel]) f = { ...f, data: fs.readFileSync(path.join(here, '../compiler/out', compiler[f.rel])) };
     if (f.rel.endsWith('.byte') && rels.has(f.rel.slice(0, -5))) continue;
-    const data = f.exec && isBytecode(f.data) ? stripDebug(f.data) : relocate(f.data);
+    const data = header(f.rel) ? fs.readFileSync(path.join(wasmCaml, f.rel.slice(15)))
+      : f.exec && isBytecode(f.data) ? stripDebug(f.data) : relocate(f.data);
     entries.push({ path: 'opam/' + f.rel, type: 'file', data, mode: f.exec ? 0o755 : 0o644 });
     kept.push('/opam/' + f.rel);
   }

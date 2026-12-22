@@ -5,7 +5,7 @@ import { SinkEnd, SourceEnd } from '../kernel/kernel.mjs';
 import { boot, defaultEnv } from '../kernel/boot.mjs';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
-const dirs = { ocamlrun: 'runtime/out', dune: 'dune-wasm/out', opam: 'opam-wasm/out', ocamllsp: 'lsp-wasm/out', ocamlyacc: 'tools/out', make: 'tools/out', sed: 'tools/out', gawk: 'tools/out', coreutils: 'tools/out', grep: 'tools/out', diff: 'tools/out', cmp: 'tools/out', find: 'tools/out', xargs: 'tools/out', dash: 'tools/out' };
+const dirs = { ocamlrun: 'runtime/out', dune: 'dune-wasm/out', opam: 'opam-wasm/out', ocamllsp: 'lsp-wasm/out', ocamlyacc: 'tools/out', make: 'tools/out', sed: 'tools/out', gawk: 'tools/out', coreutils: 'tools/out', grep: 'tools/out', diff: 'tools/out', cmp: 'tools/out', find: 'tools/out', xargs: 'tools/out', dash: 'tools/out', clang: 'clang-wasm/out', lld: 'clang-wasm/out', 'llvm-ar': 'clang-wasm/out', chost: 'runtime/out' };
 
 export async function load(name) {
   const factory = (await import(path.join(root, dirs[name], name + '.js'))).default;
@@ -13,7 +13,7 @@ export async function load(name) {
   return { factory, module };
 }
 
-export async function makeKernel({ bundles = [path.join(root, 'out/bundle/base.tar.gz')] } = {}) {
+export async function makeKernel({ bundles = ['base', 'cc'].map((b) => path.join(root, `out/bundle/${b}.tar.gz`)).filter((f) => fs.existsSync(f)) } = {}) {
   return boot({ load, bundles: bundles.map((f) => new Uint8Array(fs.readFileSync(f))) });
 }
 

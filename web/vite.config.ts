@@ -21,8 +21,12 @@ const programs: Record<string, string> = {
   find: "tools/out",
   xargs: "tools/out",
   dash: "tools/out",
+  clang: "clang-wasm/out",
+  lld: "clang-wasm/out",
+  "llvm-ar": "clang-wasm/out",
+  chost: "runtime/out",
 };
-const assets: Record<string, string> = { "bundle/base.tar.gz": "out/bundle/base.tar.gz" };
+const assets: Record<string, string> = { "bundle/base.tar.gz": "out/bundle/base.tar.gz", "bundle/cc.tar.gz": "out/bundle/cc.tar.gz" };
 for (const [name, dir] of Object.entries(programs))
   for (const ext of [".js", ".wasm"]) assets[`wasm/${name}${ext}`] = `${dir}/${name}${ext}`;
 const types: Record<string, string> = { ".wasm": "application/wasm", ".js": "text/javascript", ".gz": "application/gzip" };

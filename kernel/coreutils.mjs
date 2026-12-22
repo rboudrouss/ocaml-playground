@@ -76,6 +76,34 @@ const cmds = {
     }
     return st;
   },
+  'pkg-config'(ctx) {
+    const args = ctx.argv.slice(1);
+    if (args.includes('--version')) { ctx.write(1, '0.29.2\n'); return 0; }
+    if (args.includes('--help')) { ctx.write(1, 'Usage: pkg-config [OPTION...] PACKAGE...\n'); return 0; }
+    const dirs = (ctx.env.PKG_CONFIG_PATH || '').split(':').filter(Boolean).concat(['/opam/lib/pkgconfig', '/usr/lib/pkgconfig']);
+    const out = [];
+    for (const name of args.filter((a) => !a.startsWith('-') && !/^[<>=]/.test(a) && !/^[0-9]/.test(a))) {
+      const file = dirs.map((d) => `${d}/${name}.pc`).find((f) => stat(ctx.fs, f));
+      if (!file) {
+        if (args.includes('--print-errors') || !args.includes('--exists')) ctx.write(2, `Package ${name} was not found in the pkg-config search path.\n`);
+        return 1;
+      }
+      const vars = {};
+      const fields = {};
+      const subst = (v) => v.replace(/\$\{([^}]+)\}/g, (m, k) => vars[k] ?? '');
+      for (const line of ctx.fs.readFile(file, { encoding: 'utf8' }).split('\n')) {
+        const m = line.match(/^([A-Za-z0-9_.]+)\s*([=:])\s*(.*)$/);
+        if (m && m[2] === '=') vars[m[1]] = subst(m[3]);
+        else if (m) fields[m[1]] = subst(m[3]);
+      }
+      if (args.includes('--modversion')) out.push(fields.Version ?? '');
+      if (args.includes('--cflags')) out.push(fields.Cflags ?? '');
+      if (args.includes('--libs')) out.push(fields.Libs ?? '');
+      for (const a of args) if (a.startsWith('--variable=')) out.push(vars[a.slice(11)] ?? '');
+    }
+    if (out.length) ctx.write(1, out.join(' ').trim() + '\n');
+    return 0;
+  },
   getconf(ctx) {
     if (ctx.argv[1] === 'PATH') { ctx.write(1, '/bin:/usr/bin\n'); return 0; }
     if (ctx.argv[1] === 'LONG_BIT') { ctx.write(1, '64\n'); return 0; }

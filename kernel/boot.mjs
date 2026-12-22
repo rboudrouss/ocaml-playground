@@ -1,5 +1,6 @@
 import { Kernel, EmscriptenProgram, JsProgram } from './kernel.mjs';
 import { installCoreutils } from './coreutils.mjs';
+import { installCc } from './cc.mjs';
 import { untarInto, gunzip } from './tar.mjs';
 
 // load(name) -> { factory, module: WebAssembly.Module } for ocamlrun and the programs;
@@ -17,6 +18,10 @@ export const programs = {
   cmp: ['/bin/cmp', '/usr/bin/cmp'],
   find: ['/bin/find', '/usr/bin/find'],
   xargs: ['/bin/xargs', '/usr/bin/xargs'],
+  clang: ['/usr/lib/llvm/bin/clang'],
+  lld: ['/usr/lib/llvm/bin/wasm-ld', '/usr/bin/wasm-ld'],
+  'llvm-ar': ['/usr/bin/ar', '/bin/ar', '/usr/bin/ranlib', '/bin/ranlib', '/usr/bin/llvm-ar', '/usr/bin/llvm-ranlib'],
+  chost: ['/usr/lib/ow/chost'],
   dash: ['/bin/sh', '/usr/bin/sh', '/bin/dash', '/usr/bin/dash', '/bin/bash', '/usr/bin/bash'],
   coreutils: `cat cp mv rm rmdir mkdir ln touch chmod chown chgrp ls dir env basename dirname echo printf test [ true
     false pwd mktemp date install cut expr tee uniq od comm join paste seq yes nl fold expand unexpand tac md5sum
@@ -38,7 +43,9 @@ export async function boot({ load, bundles = [] }) {
   const FS = root.FS;
   const k = new Kernel({ rootFS: FS, ocamlrun: new EmscriptenProgram(ocamlrun.factory, ocamlrun.module, { generic: true }) });
   for (const d of k.shared) try { FS.mkdirTree(d); } catch (e) {}
+  for (const path of ['/opam/bin/ocamlrun', '/usr/bin/ocamlrun']) k.register(path, k.ocamlrun);
   installCoreutils(k);
+  installCc(k);
   for (const b of bundles) {
     const bytes = b[0] === 0x1f && b[1] === 0x8b ? await gunzip(b) : b;
     untarInto(FS, bytes);
@@ -77,6 +84,6 @@ export const defaultEnv = {
   OPAM_SWITCH_PREFIX: '/opam',
   HOME: '/home',
   TMPDIR: '/tmp',
-  OCAML_EMCC_STUBLIBS: '/opam/lib/ow-stublibs',
+  OCAML_EMCC_STUBLIBS: '/opam/lib/ow-stublibs:/opam/lib/stublibs:/opam/lib/ocaml/stublibs',
   CAML_LD_LIBRARY_PATH: '/opam/lib/stublibs:/opam/lib/ocaml/stublibs',
 };
