@@ -94,6 +94,8 @@ export function App() {
   const [proxy, setProxyState] = useState(() => localStorage.getItem(proxyKey) ?? defaultProxy);
   const [origins, setOrigins] = usePersisted<Origin[]>(originsKey, [], saved);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const [pkgVersion, setPkgVersion] = useState(0);
   const [lspDiags, setLspDiags] = useState<Record<string, Diagnostic[]>>({});
   const [lspState, setLspState] = useState<"off" | "starting" | "ready" | "failed">("off");
@@ -347,6 +349,7 @@ export function App() {
     setBottom("terminal");
     const inToplevel = async () => ((await t.foreground())?.argv ?? []).some((a) => /(^|\/)ocaml$/.test(a));
     if (!(await inToplevel())) {
+      while (busyRef.current) await new Promise((r) => setTimeout(r, 100));
       await saveAll();
       const root = projectOf(active);
       const topfind = (await kernel.exists("/opam/lib/toplevel/topfind")) || (await kernel.exists("/opam/lib/ocaml/topfind"));
