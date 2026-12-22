@@ -27,28 +27,23 @@ The project in `/work` and the installed packages are kept in IndexedDB.
 | --- | --- |
 | Browser | Chrome or Edge 137 or later (JSPI, memory64) |
 | Node | 26 or later, for the tests |
-| Build | an opam switch `ocaml-web` with OCaml 5.5.2, dune 3.25, ocaml-emcc, opam-0install, opam-format and the dependencies of ocaml-lsp-server, and emsdk in `~/tools/emsdk` |
+| Build | an opam switch `ocaml-web` with OCaml 5.5.2, dune 3.25, ocaml-emcc, opam-0install, opam-format and the dependencies of ocaml-lsp-server, emsdk in `~/tools/emsdk`, cmake, ninja and pnpm |
 
 ## Building
 
 ```sh
-runtime/build.sh     # ocamlrun, chost and the kernel's C wrappers
-compiler/build.sh    # ocamlc, reading the primitives of wasm stub libraries
-tools/build.sh       # ocamlyacc, make, sed, gawk, coreutils, grep, diffutils, findutils, dash
-clang-wasm/build.sh  # clang, lld and llvm-ar, needs cmake and ninja
-dune-wasm/build.sh
-opam-wasm/build.sh
-lsp-wasm/build.sh
-node bundle/make.mjs # out/bundle/base.tar.gz: the compiler, the stdlib and dune's libraries
-node bundle/cc.mjs   # out/bundle/cc.tar.gz: the C headers
-cd web && pnpm install && pnpm dev
+make       # the kernel's programs and images in out/
+make dev   # the IDE at http://127.0.0.1:5190/
+make site  # the static site in web/dist
 ```
 
-`pnpm build` writes a static site to `web/dist`.
+The Makefile lists its targets and variables (`SWITCH`, `EMSDK`, `BUILD`, `JOBS`…), which an unversioned `config.mk` may set. LLVM is by far the longest build and needs the most disk.
+
+`deps/` holds the changes to the projects built for the kernel (OCaml, dune, ocaml-lsp-server, GNU make, findutils, dash), as patches applied to their release archives. They are programs, not libraries of an OCaml program, so ocaml-emcc's recipes do not apply.
 
 ## Deploying
 
-The site is [ocaml.rboud.com](https://ocaml.rboud.com/). `pnpm run deploy` in `web` uploads the kernel's programs and images to the R2 bucket `ocaml-wasm` (`ocaml-wasm.rboud.com`, `BUCKET` and `ASSETS_URL` to change them), under a directory named after their hash, then deploys the site and its proxy (`cloudflare.js`) as the Worker `ocaml-playground`. The bucket needs a custom domain and a CORS policy allowing the site's origin.
+The site is [ocaml.rboud.com](https://ocaml.rboud.com/). `make deploy` uploads the kernel's programs and images to the R2 bucket `ocaml-wasm` (`ocaml-wasm.rboud.com`, `BUCKET` and `ASSETS_URL` to change them), under a directory named after their hash, then deploys the site and its proxy (`cloudflare.js`) as the Worker `ocaml-playground`. The bucket needs a custom domain and a CORS policy allowing the site's origin.
 
 ## Network
 
@@ -58,5 +53,6 @@ opam.ocaml.org and most source hosts do not send CORS headers. Downloads go thro
 
 | | |
 | --- | --- |
-| `tests/t-*.mjs` | the kernel in node: ocamlc, the shell, dune, opam, ocaml-lsp, the C tools, C stubs, package installs (`PKGS="…" node tests/t-pkgs.mjs`) |
-| `web/e2e/*.mjs` | the IDE in Chromium with Playwright, against the dev server or the URL given |
+| `make test` | the kernel in node (`tests/`): ocamlc, the shell, dune, opam, ocaml-lsp, the C tools, C stubs |
+| `make test-pkgs PKGS="…"` | package installs in node |
+| `make e2e` | the IDE in Chromium with Playwright (`web/e2e/`), against a dev server or `E2E_URL` |

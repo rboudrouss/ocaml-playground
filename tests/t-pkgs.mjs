@@ -4,7 +4,7 @@ import { makeKernel, run } from './node-env.mjs';
 const k = await makeKernel();
 const FS = k.rootFS;
 FS.mkdirTree('/opam/.ow');
-FS.writeFile('/opam/.ow/index.tar.gz', fs.readFileSync(process.env.OW_INDEX || '/tank/work/data/ocaml-web/index.tar.gz'));
+FS.writeFile('/opam/.ow/index.tar.gz', fs.readFileSync(process.env.OW_INDEX || new URL('../_build/index.tar.gz', import.meta.url).pathname));
 const env = { OW_OPAM_INDEX: 'file:///opam/.ow/index.tar.gz' };
 await run(k, ['opam', 'update'], { env });
 const results = [];

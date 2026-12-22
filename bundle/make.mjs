@@ -23,7 +23,7 @@ const header = (rel) => rel.startsWith('lib/ocaml/caml/') && fs.existsSync(path.
 const relocate = (b) => (b.includes(prefix) ? Buffer.from(b.toString('latin1').replaceAll(prefix, '/opam'), 'latin1') : b);
 const isBytecode = (b) => b.length > 16 && b.toString('latin1', b.length - 12).startsWith('Caml1999X');
 
-const empty = fs.readFileSync(path.join(here, '../runtime/out/empty.so'));
+const empty = fs.readFileSync(path.join(here, '../out/empty.so'));
 const compiler = { 'bin/ocamlc': 'ocamlc.byte', 'lib/ocaml/Makefile.config': 'Makefile.config' };
 const entries = [];
 const pkgs = closure(prefix, roots);
@@ -33,7 +33,7 @@ for (const [name, version] of pkgs) {
   const kept = [];
   for (let f of [...files, ...hostStublibs(name)]) {
     if (skipped.test(f.rel)) continue;
-    if (compiler[f.rel]) f = { ...f, data: fs.readFileSync(path.join(here, '../compiler/out', compiler[f.rel])) };
+    if (compiler[f.rel]) f = { ...f, data: fs.readFileSync(path.join(here, '../out/ocaml', compiler[f.rel])) };
     if (f.rel.endsWith('.byte') && rels.has(f.rel.slice(0, -5))) continue;
     const data = header(f.rel) ? fs.readFileSync(path.join(wasmCaml, f.rel.slice(15)))
       : f.exec && isBytecode(f.data) ? stripDebug(f.data) : relocate(f.data);

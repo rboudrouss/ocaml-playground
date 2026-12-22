@@ -3,7 +3,7 @@ import { makeKernel, run } from './node-env.mjs';
 
 const k = await makeKernel();
 const FS = k.rootFS;
-const index = process.env.OW_INDEX || '/tank/work/data/ocaml-web/index.tar.gz';
+const index = process.env.OW_INDEX || new URL('../_build/index.tar.gz', import.meta.url).pathname;
 FS.mkdirTree('/opam/.ow');
 FS.writeFile('/opam/.ow/index.tar.gz', fs.readFileSync(index));
 const step = async (argv) => {

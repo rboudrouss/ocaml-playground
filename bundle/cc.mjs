@@ -8,7 +8,7 @@ import { SYSROOT, RESOURCE_DIR } from '../kernel/cc.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const [out = path.join(here, '../out/bundle/cc.tar.gz')] = process.argv.slice(2);
-const emcc = execFileSync('bash', ['-c', 'source ~/tools/emsdk/emsdk_env.sh >/dev/null 2>&1; dirname "$(which emcc)"']).toString().trim();
+const emcc = path.dirname(execFileSync('which', ['emcc']).toString().trim());
 const skipped = /^(c\+\+|SDL2?|GL|GLES2?|GLES3|EGL|KHR|AL|X11|sanitizer|webgpu|compat\/arm_neon\.h)(\/|$)/;
 
 const entries = [];
@@ -22,7 +22,7 @@ function add(src, dst, rel = '') {
   }
 }
 add(path.join(emcc, 'cache/sysroot/include'), SYSROOT.slice(1) + '/include');
-add(path.join(here, '../clang-wasm/out/clang-resource'), RESOURCE_DIR.slice(1) + '/include');
+add(path.join(here, '../out/clang-resource'), RESOURCE_DIR.slice(1) + '/include');
 
 const bytes = zlib.gzipSync(tar(entries), { level: 9 });
 fs.mkdirSync(path.dirname(out), { recursive: true });
