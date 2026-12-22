@@ -466,16 +466,21 @@ export class Shell {
     return st;
   }
 
-  async condition(l) {
+  async inConditionDo(f) {
     this.inCondition++;
-    try { return await this.execList(l); } finally { this.inCondition--; }
+    try { return await f(); } finally { this.inCondition--; }
   }
 
+  condition(l) { return this.inConditionDo(() => this.execList(l)); }
+
   async execAndOr(ao) {
-    let st = await this.execPipeline(ao.first);
-    for (const [op, p] of ao.rest) {
+    const pipelines = [ao.first, ...ao.rest.map(([, p]) => p)];
+    const run = (p, i) => (i < pipelines.length - 1 || p.neg ? this.inConditionDo(() => this.execPipeline(p)) : this.execPipeline(p));
+    let st = await run(ao.first, 0);
+    for (let i = 0; i < ao.rest.length; i++) {
+      const [op, p] = ao.rest[i];
       this.status = st;
-      if ((op === '&&' && st === 0) || (op === '||' && st !== 0)) st = await this.execPipeline(p);
+      if ((op === '&&' && st === 0) || (op === '||' && st !== 0)) st = await run(p, i + 1);
     }
     return st;
   }
@@ -533,7 +538,7 @@ export class Shell {
           throw new Error(`${target}: cannot create`);
         }
       }
-      const desc = { path, flags: O_WRONLY | (r.op === '>>' ? O_APPEND : 0), position: 0 };
+      const desc = { path, flags: O_WRONLY | O_APPEND, position: 0 };
       if (r.op === '&>' || r.op === '>&') { io[1] = desc; io[2] = desc; } else io[fd] = desc;
     }
     return io;
@@ -605,6 +610,7 @@ export class Shell {
   }
 
   async execSimple(c) {
+    this.substStatus = 0;
     const argv = [];
     for (const w of c.words) argv.push(...(await this.expandWord(w, true)));
     const assigns = [];
@@ -612,7 +618,7 @@ export class Shell {
     if (argv.length === 0) {
       for (const [k, v] of assigns) this.vars[k] = v;
       if (c.redirs.length) { const io = await this.redirect(c.redirs, this.stdio); for (const d of io) if (d && d.release) d.release(); }
-      return this.status;
+      return this.substStatus;
     }
     let io;
     try { io = await this.redirect(c.redirs, this.stdio); } catch (e) { this.write(2, `sh: ${e.message}\n`); return 1; }
@@ -811,6 +817,7 @@ export class Shell {
     await reading;
     p.dropReader();
     this.status = st;
+    this.substStatus = st;
     return dec.decode(concat(chunks));
   }
 }
