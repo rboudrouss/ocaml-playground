@@ -56,3 +56,7 @@ opam.ocaml.org and most source hosts do not send CORS headers. Downloads go thro
 | `make test` | the kernel in node (`tests/`): ocamlc, the shell, dune, opam, ocaml-lsp, the C tools, C stubs |
 | `make test-pkgs PKGS="…"` | package installs in node |
 | `make e2e` | the IDE in Chromium with Playwright (`web/e2e/`), against a dev server or `E2E_URL` |
+
+## License
+
+MIT (`LICENSE`), except `deps/`, under the licenses of the projects it changes. The built programs keep their own licenses.
