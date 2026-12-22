@@ -21,6 +21,19 @@ Packages are built from source: dune packages, packages built with `make` or wit
 
 The files in `/work` and the installed packages are kept in IndexedDB.
 
+## Toplevel and terminal
+
+*Toplevel* starts `ocaml` in the terminal, in the dune project of the open file with its libraries loaded (`dune top`), and topfind once ocamlfind is installed. Shift+Enter in the editor sends the selection, or the line, to it. *Run* stops the terminal's program first.
+
+| Key | |
+| --- | --- |
+| Ctrl+C | interrupts the program, `Interrupted.` in the toplevel. Again if it does not stop |
+| Ctrl+D | end of input, leaves the toplevel |
+| Up, Down | history, one for the shell and one for the toplevel, kept across visits |
+| Ctrl+W, Ctrl+K, Ctrl+U, Ctrl+←, Ctrl+→ | word and line editing |
+
+Programs share one thread. OCaml programs hand over to the others every 50 ms, a C program does only when it waits for input or for a child.
+
 ## Files, links and sessions
 
 | | |
@@ -62,7 +75,7 @@ make site  # the static site in web/dist
 
 The Makefile lists its targets and variables (`SWITCH`, `EMSDK`, `BUILD`, `JOBS`…), which an unversioned `config.mk` may set. LLVM is by far the longest build and needs the most disk.
 
-`deps/` holds the changes to the projects built for the kernel (OCaml, dune, ocaml-lsp-server, GNU make, findutils, dash), as patches applied to their release archives. They are programs, not libraries of an OCaml program, so ocaml-emcc's recipes do not apply. The C libraries are built by ocaml-emcc's recipes, refined in `deps/recipes`.
+`deps/` holds the changes to the projects built for the kernel (OCaml, the interpreter of ocaml-emcc's runtime, dune, ocaml-lsp-server, GNU make, findutils, dash), as patches applied to their release archives. They are programs, not libraries of an OCaml program, so ocaml-emcc's recipes do not apply. The C libraries are built by ocaml-emcc's recipes, refined in `deps/recipes`.
 
 ## Deploying
 
@@ -76,7 +89,7 @@ opam.ocaml.org and most source hosts do not send CORS headers. Downloads go thro
 
 | | |
 | --- | --- |
-| `make test` | the kernel in node (`tests/`): ocamlc, the shell, dune, opam, ocaml-lsp, the C tools, C stubs, the C libraries |
+| `make test` | the kernel in node (`tests/`): ocamlc, the shell, dune, opam, ocaml-lsp, the C tools, C stubs, the C libraries, signals |
 | `make test-pkgs PKGS="…"` | package installs in node, and a program using zarith, sqlite3 or camlzip |
 | `make e2e` | the IDE in Chromium with Playwright (`web/e2e/`), against a dev server or `E2E_URL` |
 
