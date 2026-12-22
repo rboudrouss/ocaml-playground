@@ -310,7 +310,7 @@ static void free_vect(char **v)
   free(v);
 }
 
-CAMLprim value caml_unix_spawn(value executable, value args, value optenv, value usepath, value redirect)
+CAMLprim value __wrap_caml_unix_spawn(value executable, value args, value optenv, value usepath, value redirect)
 {
   CAMLparam5(executable, args, optenv, usepath, redirect);
   char **argv = ow_strvec(args);
@@ -330,4 +330,9 @@ CAMLprim value caml_unix_spawn(value executable, value args, value optenv, value
     caml_uerror("create_process", executable);
   }
   CAMLreturn(Val_long(pid));
+}
+
+CAMLprim value __wrap_caml_unix_sigprocmask(value cmd, value sigs)
+{
+  return Val_emptylist;
 }
