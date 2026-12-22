@@ -12,6 +12,8 @@ let env;
 let baseInstalled = new Set();
 let installedStamp = '';
 let temporary = false;
+let kept = false;
+let savedWork = null;
 const live = new Map();
 const tab = Math.random().toString(36).slice(2);
 const channel = new BroadcastChannel('ocaml-web');
@@ -49,11 +51,20 @@ function walk(dir, skip, out = []) {
 }
 
 let saveTimer = null;
+function sameBytes(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 function saveWorkSoon() {
-  if (temporary) return;
+  if (temporary || kept) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    await idbPut('work', await gzip(tar(walk('/work', skipBuild))));
+    const work = tar(walk('/work', skipBuild));
+    if (kept || (savedWork && sameBytes(work, savedWork))) return;
+    savedWork = work;
+    await idbPut('work', await gzip(work));
     channel.postMessage({ tab, what: 'work' });
   }, 500);
 }
@@ -99,6 +110,7 @@ async function restore() {
   const work = await idbGet('work');
   if (work) untarInto(FS, await gunzip(work));
   else writeTemplate('/work');
+  savedWork = tar(walk('/work', skipBuild));
 }
 
 function writeTemplate(root) {
@@ -219,6 +231,7 @@ const api = {
     const entries = walk(root, skipBuild).map((e) => ({ ...e, path: 'work' + e.path.slice(root.length - 1) }));
     await idbPut('work', await gzip(tar(entries)));
     removeTree(root);
+    kept = true;
     temporary = false;
     installedStamp = '';
     await saveOpamIfChanged();
