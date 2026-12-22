@@ -1,5 +1,5 @@
-_obj/
-out/
-node_modules/
 _build/
 dist/
+node_modules/
+_obj/
+out/

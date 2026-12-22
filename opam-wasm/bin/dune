@@ -1,0 +1,5 @@
+(executable
+ (name main)
+ (modes byte)
+ (link_flags (-no-check-prims))
+ (libraries opam-0install opam-format opam-core unix))
