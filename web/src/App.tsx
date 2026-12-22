@@ -476,17 +476,17 @@ export function App() {
     setOrigins((os) => [...os.filter((x) => x.dir !== o.dir), o]);
     setEdited(true);
     const t = await kernel.tree("/work");
-    setTree(t);
     const main = mainFile(flatten(t).map((e) => e.path), o.dir);
-    if (main) open(main);
+    if (main) await open(main);
+    setTree(t);
     notify(`${p.spec} imported into ${rel(o.dir)}`);
   };
 
   const openExample = async (e: Example) => {
     const dir = await addExample(e);
     setEdited(true);
-    await refreshTree();
     await open(`${dir}/${e.main}`);
+    await refreshTree();
     if (e.pkg) await installPackages(e.pkg);
   };
 
