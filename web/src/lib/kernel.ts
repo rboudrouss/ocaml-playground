@@ -1,0 +1,71 @@
+export type Entry = { name: string; path: string; dir: boolean; children?: Entry[] };
+export type Packages = { names: string[]; installed: Record<string, string>; base: string[] };
+type Listener = (m: any) => void;
+
+export class KernelClient {
+  private worker = new Worker(new URL("../worker/kernel.worker.js", import.meta.url), { type: "module" });
+  private next = 0;
+  private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
+  private listeners = new Set<Listener>();
+
+  constructor() {
+    this.worker.onmessage = (e) => {
+      const m = e.data;
+      if (m.t === "ret") {
+        const p = this.pending.get(m.id);
+        this.pending.delete(m.id);
+        if (m.error !== undefined) p?.reject(new Error(m.error));
+        else p?.resolve(m.value);
+      } else for (const l of this.listeners) l(m);
+    };
+  }
+
+  call<T = any>(method: string, ...args: any[]): Promise<T> {
+    const id = this.next++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.worker.postMessage({ id, method, args });
+    });
+  }
+
+  on(l: Listener) {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  }
+
+  start = (proxy: string) => this.call<boolean>("start", { proxy });
+  tree = (dir: string) => this.call<Entry[]>("tree", dir);
+  read = (path: string) => this.call<string>("read", path);
+  write = (path: string, text: string) => this.call<void>("write", path, text);
+  mkdir = (path: string) => this.call<void>("mkdir", path);
+  remove = (path: string) => this.call<void>("remove", path);
+  rename = (a: string, b: string) => this.call<void>("rename", a, b);
+  packages = () => this.call<Packages>("packages");
+  versions = (name: string) => this.call<string[]>("versions", name);
+  stdin = (pid: number, data: string) => this.call<void>("stdin", pid, data);
+  eof = (pid: number) => this.call<void>("eof", pid);
+  interrupt = (pid: number) => this.call<void>("interrupt", pid);
+  reset = () => this.call<void>("reset");
+
+  // runs argv; onOut receives its output; resolves to the exit code
+  async exec(argv: string[], onOut: (data: string, fd: number) => void, opts: { cwd?: string } = {}) {
+    let pid = -1;
+    const early: any[] = [];
+    let done: (code: number) => void = () => {};
+    const finished = new Promise<number>((r) => (done = r));
+    const off = this.on((m) => {
+      if (pid < 0) { early.push(m); return; }
+      if (m.pid !== pid) return;
+      if (m.t === "out") onOut(m.data, m.fd);
+      if (m.t === "exit") { off(); done(m.code); }
+    });
+    pid = await this.call<number>("spawn", argv, opts);
+    for (const m of early) if (m.pid === pid) {
+      if (m.t === "out") onOut(m.data, m.fd);
+      if (m.t === "exit") { off(); done(m.code); }
+    }
+    return { pid, finished };
+  }
+}
+
+export const kernel = new KernelClient();
