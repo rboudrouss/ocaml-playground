@@ -394,6 +394,13 @@ export class JsProgram {
         const b = typeof data === 'string' ? encoder.encode(data) : data;
         try { io[fd].write(b); } catch (e) {}
       },
+      read: async () => {
+        for (;;) {
+          const b = io[0].canRead() ? io[0].read(65536) : new Uint8Array(0);
+          if (b === null) { await k.waitChange(proc, -1); continue; }
+          return b.length ? b : null;
+        }
+      },
       readAll: async () => {
         const chunks = [];
         for (;;) {

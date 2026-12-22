@@ -958,9 +958,49 @@ function normalizePath(p) {
   return '/' + out.join('/');
 }
 
+const incomplete = (e) => /unterminated|expected '(fi|then|done|do|esac|\}|\))'/.test(e.message);
+
+async function interactive(sh, ctx) {
+  const dec = new TextDecoder();
+  let buf = '';
+  let pending = '';
+  const prompt = (more) => sh.write(2, more ? '> ' : `${sh.cwd} $ `);
+  prompt(false);
+  for (;;) {
+    const chunk = await ctx.read();
+    if (chunk === null) return sh.status;
+    buf += dec.decode(chunk, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      pending += buf.slice(0, nl + 1);
+      buf = buf.slice(nl + 1);
+      let ast;
+      try {
+        ast = parse(pending);
+      } catch (e) {
+        if (incomplete(e)) { prompt(true); continue; }
+        sh.write(2, `sh: ${e.message}\n`);
+        sh.status = 2;
+        pending = '';
+        prompt(false);
+        continue;
+      }
+      pending = '';
+      try {
+        sh.status = await sh.execList(ast);
+      } catch (e) {
+        if (e instanceof ExitSignal) return e.code;
+        if (!(e instanceof ReturnSignal || e instanceof LoopSignal)) sh.write(2, `sh: ${e.message}\n`);
+      }
+      prompt(false);
+    }
+  }
+}
+
 export async function shMain(ctx) {
   const argv = ctx.argv;
   const sh = new Shell(ctx);
+  if (argv[1] === '-i') return interactive(sh, ctx);
   let i = 1;
   while (i < argv.length && /^[-+][ex]+$/.test(argv[i])) { for (const c of argv[i].slice(1)) sh.opts[c] = argv[i][0] === '-'; i++; }
   if (argv[i] === '-c') {

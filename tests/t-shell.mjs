@@ -1,0 +1,23 @@
+import { makeKernel } from './node-env.mjs';
+import { SinkEnd, SourceEnd } from '../kernel/kernel.mjs';
+import { defaultEnv } from '../kernel/boot.mjs';
+
+const k = await makeKernel();
+const dec = new TextDecoder();
+let out = '';
+const input = new SourceEnd(k);
+const sink = new SinkEnd((b) => { out += dec.decode(b); });
+const proc = await k.run(['sh', '-i'], { cwd: '/work', env: defaultEnv, stdin: input, stdout: sink, stderr: sink });
+const send = (s) => new Promise((r) => setTimeout(() => { input.push(s); r(); }, 300));
+await send('cd /tmp && pwd\n');
+await send('for i in 1 2\n');
+await send('do echo it $i; done\n');
+await send('X=7; echo "x=$X"\n');
+await send('ocaml -noprompt\n');
+await send('let x = 6 * 7;;\n');
+await send('Printf.printf "answer %d\\n%!" x;;\n');
+await send('#quit;;\n');
+await send('echo back in sh $?\n');
+await send('exit 3\n');
+console.log('exit', await proc.done);
+console.log(out);
