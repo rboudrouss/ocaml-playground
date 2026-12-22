@@ -1,0 +1,21 @@
+diff --git a/src/rpc/csexp_rpc.ml b/src/rpc/csexp_rpc.ml
+index 71ba823..6a89b3f 100644
+--- a/src/rpc/csexp_rpc.ml
++++ b/src/rpc/csexp_rpc.ml
+@@ -421,6 +421,7 @@ module Server = struct
+       let* () = Fiber.return () in
+       match t.running with
+       | false -> Fiber.return (Ok None)
++      | true when List.is_empty t.sockets -> Fiber.return (Ok None)
+       | true ->
+         let task =
+           Async_io.ready_one t.sockets `Read ~f:(fun _ fd ->
+@@ -486,6 +487,8 @@ module Server = struct
+         Ok { id = Id.gen (); state = `Listening transport })
+     with
+     | Unix.Unix_error (EADDRINUSE, _, _) -> Error `Already_in_use
++    | Unix.Unix_error ((EAFNOSUPPORT | ENOSYS | EPROTONOSUPPORT), _, _) ->
++      Ok { id = Id.gen (); state = `Listening (Transport.create [] ~backlog) }
+   ;;
+ 
+   let serve (t : t) =

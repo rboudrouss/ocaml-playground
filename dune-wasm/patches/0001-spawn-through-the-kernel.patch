@@ -1,49 +1,47 @@
-diff --git a/vendor/spawn/src/spawn_stubs.c b/vendor/spawn/src/spawn_stubs.c
-index ac3f3d4..3512105 100644
---- a/vendor/spawn/src/spawn_stubs.c
-+++ b/vendor/spawn/src/spawn_stubs.c
-@@ -544,7 +544,43 @@ static void init_spawn_info(struct spawn_info *info,
+diff --git a/otherlibs/stdune/src/spawn_stubs.c b/otherlibs/stdune/src/spawn_stubs.c
+index 9d5fc21..dcf7b7c 100644
+--- a/otherlibs/stdune/src/spawn_stubs.c
++++ b/otherlibs/stdune/src/spawn_stubs.c
+@@ -779,7 +779,41 @@ static void init_spawn_info(struct spawn_info *info,
    }
  }
  
 -#if defined(USE_POSIX_SPAWN)
 +#if defined(__EMSCRIPTEN__)
 +
-+/* ocaml-web: processes are started by its kernel */
 +extern int ow_spawn(const char *path, int usepath, char *const argv[], char *const envp[],
 +                    const char *cwd, const int fds[3]);
 +
-+CAMLprim value spawn_unix(value v_env,
-+                          value v_cwd,
-+                          value v_prog,
-+                          value v_argv,
-+                          value v_stdin,
-+                          value v_stdout,
-+                          value v_stderr,
-+                          value v_use_vfork,
-+                          value v_setpgid,
-+                          value v_sigprocmask)
++CAMLprim value dune_spawn_unix(value v_env,
++                               value v_cwd,
++                               value v_prog,
++                               value v_argv0,
++                               value v_args,
++                               value v_stdin,
++                               value v_stdout,
++                               value v_stderr,
++                               value v_use_vfork,
++                               value v_setpgid,
++                               value v_sigprocmask,
++                               value v_landlock_fd,
++                               value v_pdeathsig)
 +{
-+  CAMLparam4(v_env, v_cwd, v_prog, v_argv);
-+  char *prog = strdup(String_val(v_prog));
-+  char **argv = alloc_string_vect(v_argv);
-+  char **env = Is_block(v_env) ? alloc_string_vect(Field(v_env, 0)) : NULL;
-+  char *cwd = NULL;
-+  int fds[3] = { Int_val(v_stdin), Int_val(v_stdout), Int_val(v_stderr) };
++  CAMLparam5(v_env, v_cwd, v_prog, v_argv0, v_args);
++  struct spawn_info info;
 +  int pid;
-+  if (Is_block(v_cwd) && Tag_val(v_cwd) == 0) cwd = strdup(String_val(Field(v_cwd, 0)));
++  init_spawn_info(&info, v_env, v_cwd, v_prog, v_argv0, v_args,
++                  v_stdin, v_stdout, v_stderr, v_setpgid, v_sigprocmask,
++                  v_landlock_fd, v_pdeathsig);
 +  caml_enter_blocking_section();
-+  pid = ow_spawn(prog, 0, argv, env, cwd, fds);
++  pid = ow_spawn(info.prog, 0, info.argv, info.env,
++                 info.cwd_kind == PATH ? info.cwd.path : NULL, info.std_fds);
 +  caml_leave_blocking_section();
-+  free(prog);
-+  free(argv);
-+  free(env);
-+  free(cwd);
-+  if (pid < 0) caml_unix_error(-pid, "spawn", v_prog);
++  free_spawn_info(&info);
++  if (pid < 0) unix_error(-pid, "spawn", v_prog);
 +  CAMLreturn(Val_int(pid));
 +}
 +
 +#elif defined(USE_POSIX_SPAWN)
  
- CAMLprim value spawn_unix(value v_env,
-                           value v_cwd,
+ CAMLprim value dune_spawn_unix(value v_env,
+                                value v_cwd,

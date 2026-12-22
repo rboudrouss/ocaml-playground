@@ -1,5 +1,5 @@
 diff --git a/src/dune_rules/exe.ml b/src/dune_rules/exe.ml
-index 63e1cf7..db5c482 100644
+index 38dab9f..88b4aef 100644
 --- a/src/dune_rules/exe.ml
 +++ b/src/dune_rules/exe.ml
 @@ -50,10 +50,8 @@ module Linkage = struct

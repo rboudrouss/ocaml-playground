@@ -1,23 +1,21 @@
 diff --git a/src/dune_scheduler/event.ml b/src/dune_scheduler/event.ml
-index 76cae83..949f06e 100644
+index cdf8b3c..977920c 100644
 --- a/src/dune_scheduler/event.ml
 +++ b/src/dune_scheduler/event.ml
-@@ -233,7 +233,9 @@ module Queue = struct
+@@ -166,7 +166,7 @@ module Queue = struct
        | Some event -> event
      and wait () =
        q.got_event <- false;
 -      Condition.wait q.cond q.mutex;
-+      if q.pending_jobs > 0
-+      then q.job_complete_ready <- true
-+      else Condition.wait q.cond q.mutex;
++      q.job_complete_ready <- true;
        loop ()
      in
      let ev = loop () in
 diff --git a/src/dune_scheduler/process_watcher.ml b/src/dune_scheduler/process_watcher.ml
-index 8bde42a..2a19ed9 100644
+index 8c208ab..3c3354f 100644
 --- a/src/dune_scheduler/process_watcher.ml
 +++ b/src/dune_scheduler/process_watcher.ml
-@@ -159,7 +159,10 @@ let wait_nonblocking_win32 t =
+@@ -138,7 +138,10 @@ let wait_nonblocking_win32 t =
  ;;
  
  let rec wait_unix t acc =
@@ -30,23 +28,23 @@ index 8bde42a..2a19ed9 100644
    | Some proc_info ->
      (match Process_table.remove t proc_info with
 diff --git a/src/dune_scheduler/scheduler.ml b/src/dune_scheduler/scheduler.ml
-index 967cb4e..58f9dee 100644
+index 42ca377..b6fd2ca 100644
 --- a/src/dune_scheduler/scheduler.ml
 +++ b/src/dune_scheduler/scheduler.ml
-@@ -163,10 +163,7 @@ let kill_and_wait_for_all_processes t =
+@@ -398,10 +398,7 @@ let kill_and_wait_for_all_processes t =
    (* This silliness is needed because we have tests that run the scheduler
       more than once per process. Such tests require the signal watcher to be
       reset with the correct event queue. *)
 -  if not Sys.win32
 -  then (
--    Unix.kill (Unix.getpid ()) (Signal.to_int Thread0.signal_watcher_interrupt);
+-    Pid.kill_exn (Pid.me ()) `Pid Thread0.signal_watcher_interrupt;
 -    Thread.join t.signal_watcher);
 +  ignore t.signal_watcher;
-   !saw_signal
+   !saw_shutdown
  ;;
  
-@@ -187,9 +184,8 @@ let () =
- let prepare (config : Config.t) ~(handler : Handler.t) ~events ~file_watcher =
+@@ -423,9 +420,8 @@ let prepare (config : Config.t) ~events ~file_watcher =
+   ignore (Lazy.force child_subreaper_enabled : bool);
    (* The signal watcher must be initialized first so that signals are
       blocked in all threads. *)
 -  let signal_watcher =
@@ -54,35 +52,34 @@ index 967cb4e..58f9dee 100644
 -  in
 +  ignore config.print_ctrl_c_warning;
 +  let signal_watcher = () in
-   let cancel = Fiber.Cancel.create () in
    let process_watcher = Process_watcher.init events in
    let async_io = Async_io.create events in
-@@ -362,12 +358,10 @@ let async f =
+   let t =
+@@ -513,11 +509,9 @@ let async f =
    let* () = Fiber.return () in
    let t = t () in
    let ivar = Fiber.Ivar.create () in
 -  let f () =
 -    let res = Exn_with_backtrace.try_with f in
--    Event.Queue.send_worker_task_completed t.events (Fiber.Fill (ivar, res))
+-    Event.Queue.send_worker_tasks_completed t.events [ Fiber.Fill (ivar, res) ]
 -  in
 -  Thread_pool.task (Lazy.force t.thread_pool) ~f;
 +  ignore t.thread_pool;
-   Event.Queue.register_worker_task_started t.events;
 +  let res = Exn_with_backtrace.try_with f in
-+  Event.Queue.send_worker_task_completed t.events (Fiber.Fill (ivar, res));
++  Event.Queue.send_worker_tasks_completed t.events [ Fiber.Fill (ivar, res) ];
    Fiber.Ivar.read ivar
  ;;
  
 diff --git a/src/dune_scheduler/types.ml b/src/dune_scheduler/types.ml
-index 78370b3..4df7f1d 100644
+index 3981cc8..f561398 100644
 --- a/src/dune_scheduler/types.ml
 +++ b/src/dune_scheduler/types.ml
-@@ -91,7 +91,7 @@ module Scheduler = struct
+@@ -65,7 +65,7 @@ module Scheduler = struct
+     ; process_watcher : Process_watcher.t
      ; file_watcher : File_watcher.t option
-     ; fs_syncs : (File_watcher.Sync_id.t, unit Fiber.Ivar.t) Table.t
      ; thread_pool : Thread_pool.t Lazy.t
 -    ; signal_watcher : Thread.t
 +    ; signal_watcher : unit
      ; async_io : Async_io.t
+     ; mutable preserved_child_processes : Pid.Set.t
      }
- 
