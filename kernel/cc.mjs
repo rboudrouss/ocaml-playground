@@ -1,13 +1,13 @@
 // cc, gcc: a gcc-style driver over the kernel's clang and wasm-ld.  Objects are
 // wasm64 PIC, libraries and executables are side modules: the C library is the
-// one of the program loading them (ocamlrun, or chost for executables).
+// one of the program loading them (ocamlrun, or chost for executables), whose
+// wrapped functions (getpid, waitpid...) runtime/pre.js puts under their names.
 
 import { JsProgram } from './kernel.mjs';
 
 export const SYSROOT = '/usr/lib/emscripten/sysroot';
 export const RESOURCE_DIR = '/usr/lib/clang/23';
 export const LLVM_BIN = '/usr/lib/llvm/bin';
-const WRAPPED = 'waitpid wait wait4 getpid getppid kill poll select pipe pipe2 system posix_spawn posix_spawnp execv execve execvp execvpe fcntl'.split(' ');
 const SYSTEM_LIBS = new Set(['c', 'm', 'dl', 'rt', 'pthread', 'util', 'zstd', 'gcc', 'gcc_s', 'atomic']);
 const WASM_M_FLAGS = /^-m(llvm|simd128|bulk-memory|nontrapping-fptoint|sign-ext|multivalue|reference-types|exception-handling|mutable-globals|tail-call|extended-const)$/;
 
@@ -23,7 +23,6 @@ const linkFlags = [
   '-mwasm64', '-Bdynamic', '--strip-debug', '-shared', '--no-stack-first', '--extra-features=extended-const',
   '--unresolved-symbols=import-dynamic', '--export=__wasm_call_ctors', '--export-if-defined=main',
   '--export-if-defined=__main_argc_argv', '--export-if-defined=__original_main',
-  ...WRAPPED.map((s) => `--wrap=${s}`),
 ];
 
 const isSource = (a) => /\.(c|i|s|S|cc|cpp|cxx|C)$/.test(a);
