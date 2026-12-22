@@ -1,0 +1,12 @@
+{
+  "name": "ocaml-playground",
+  "main": "cloudflare.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/proxy/*"]
+  },
+  "routes": [{ "pattern": "ocaml.rboud.com", "custom_domain": true }]
+}

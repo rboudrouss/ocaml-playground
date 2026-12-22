@@ -23,7 +23,7 @@ type Bottom = "terminal" | "output" | "problems";
 type Open = { text: string; saved: string };
 
 const proxyKey = "ocaml-web-proxy";
-const defaultProxy = import.meta.env.VITE_OW_PROXY ?? (import.meta.env.DEV || location.hostname === "localhost" ? `${location.origin}/proxy/` : "");
+const defaultProxy = import.meta.env.VITE_OW_PROXY ?? `${location.origin}/proxy/`;
 
 function flatten(es: Entry[], out: Entry[] = []) {
   for (const e of es) { out.push(e); if (e.children) flatten(e.children, out); }

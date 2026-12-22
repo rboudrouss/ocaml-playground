@@ -3,34 +3,9 @@ import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { type Connect, defineConfig, type Plugin } from "vite";
+import { assets, types } from "./assets.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const programs: Record<string, string> = {
-  ocamlrun: "runtime/out",
-  dune: "dune-wasm/out",
-  opam: "opam-wasm/out",
-  ocamllsp: "lsp-wasm/out",
-  ocamlyacc: "tools/out",
-  make: "tools/out",
-  sed: "tools/out",
-  gawk: "tools/out",
-  coreutils: "tools/out",
-  grep: "tools/out",
-  diff: "tools/out",
-  cmp: "tools/out",
-  find: "tools/out",
-  xargs: "tools/out",
-  dash: "tools/out",
-  clang: "clang-wasm/out",
-  lld: "clang-wasm/out",
-  "llvm-ar": "clang-wasm/out",
-  chost: "runtime/out",
-};
-const assets: Record<string, string> = { "bundle/base.tar.gz": "out/bundle/base.tar.gz", "bundle/cc.tar.gz": "out/bundle/cc.tar.gz" };
-for (const [name, dir] of Object.entries(programs))
-  for (const ext of [".js", ".wasm"]) assets[`wasm/${name}${ext}`] = `${dir}/${name}${ext}`;
-const types: Record<string, string> = { ".wasm": "application/wasm", ".js": "text/javascript", ".gz": "application/gzip" };
-
 // the programs of the kernel and the base image, from their build directories
 function kernelAssets(): Plugin {
   let outDir = "dist";
@@ -65,6 +40,7 @@ function kernelAssets(): Plugin {
     configureServer: serve,
     configurePreviewServer: serve,
     closeBundle() {
+      if (process.env.VITE_OW_ASSETS) return;
       for (const [name, src] of Object.entries(assets)) {
         const dst = join(outDir, name);
         mkdirSync(dirname(dst), { recursive: true });

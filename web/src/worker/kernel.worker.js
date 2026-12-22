@@ -15,7 +15,8 @@ const live = new Map();
 
 const post = (m) => self.postMessage(m);
 const progress = (msg) => post({ t: 'progress', msg });
-const asset = (p) => new URL(base + p, self.location.origin).href;
+const remote = import.meta.env.VITE_OW_ASSETS ? JSON.parse(import.meta.env.VITE_OW_ASSETS) : {};
+const asset = (p) => remote[p] ?? new URL(base + p, self.location.origin).href;
 
 async function load(name) {
   progress(`Loading ${name}`);
