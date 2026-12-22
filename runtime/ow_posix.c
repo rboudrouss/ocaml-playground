@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <spawn.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -313,3 +314,25 @@ ssize_t splice(int in, off_t *in_off, int out, off_t *out_off, size_t len, unsig
   errno = EINVAL;
   return -1;
 }
+
+int sigsuspend(const sigset_t *mask)
+{
+  errno = EINTR;
+  return -1;
+}
+
+extern int __real_fcntl(int fd, int cmd, ...);
+int __wrap_fcntl(int fd, int cmd, ...)
+{
+  va_list ap;
+  int r;
+  va_start(ap, cmd);
+  switch (cmd) {
+  case F_DUPFD_CLOEXEC: r = __real_fcntl(fd, F_DUPFD, va_arg(ap, int)); break;
+  case F_GETLK: case F_SETLK: case F_SETLKW: r = __real_fcntl(fd, cmd, va_arg(ap, void *)); break;
+  default: r = __real_fcntl(fd, cmd, va_arg(ap, int)); break;
+  }
+  va_end(ap);
+  return r;
+}
+

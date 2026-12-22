@@ -115,12 +115,13 @@ export class SourceEnd extends End {
 }
 
 export class FileEnd extends End {
-  constructor(FS, { path, flags, position }) {
+  constructor(FS, { path, flags, position, shared }) {
     super();
     this.FS = FS;
     try {
       this.stream = FS.open(path, flags & ~(O_CREAT | O_TRUNC | O_EXCL));
-      if (position) this.stream.position = position;
+      if (shared && FS.isFile(this.stream.node.mode)) this.stream.shared = shared;
+      else if (position) this.stream.position = position;
     } catch (e) {
       this.stream = null;
     }

@@ -20,7 +20,7 @@ function stdioOfStream(stream) {
   if (stream.owEnd) return { end: stream.owEnd };
   const path = stream.path;
   if (!path || path.startsWith('/dev/')) return { path: path || '/dev/null', flags: stream.flags, position: 0 };
-  return { path, flags: stream.flags, position: stream.position };
+  return { path, flags: stream.flags, position: stream.position, shared: stream.shared };
 }
 
 class Proc {
@@ -53,6 +53,7 @@ class Proc {
       try { FS.mkdirTree(d); } catch (e) {}
       FS.mount(Module.PROXYFS, { root: d, fs: k.rootFS }, d);
     }
+    Module.PROXYFS.stream_ops.dup = (stream) => { stream.nfd = k.rootFS.dupStream(stream.nfd); };
     for (const key of Object.keys(ENV)) delete ENV[key];
     Object.assign(ENV, this.env);
     const ops = {
@@ -87,7 +88,30 @@ class Proc {
       const s = FS.getStream(fd);
       if (s) FS.close(s);
     }
-    for (let fd = 0; fd < 3; fd++) this.openStdio(FS, this.stdio[fd], fd);
+    if (this.forkOf) this.cloneStreams(FS, this.forkOf.FS);
+    else for (let fd = 0; fd < 3; fd++) this.openStdio(FS, this.stdio[fd], fd);
+  }
+
+  // the open files of a forked process: the parent's, sharing their offsets
+  cloneStreams(FS, parentFS) {
+    for (const s of parentFS.streams) {
+      if (!s) continue;
+      let stream;
+      if (s.owEnd) {
+        stream = FS.open('/dev/' + OW_DEV, s.flags & O_ACCMODE);
+        stream.owEnd = s.owEnd;
+        s.owEnd.ref();
+      } else {
+        try { stream = FS.open(s.path, s.flags & ~(O_CREAT | O_TRUNC | O_EXCL)); }
+        catch (e) { stream = FS.open('/dev/null', s.flags & O_ACCMODE); }
+      }
+      if (stream.fd !== s.fd) {
+        FS.streams[stream.fd] = null;
+        stream.fd = s.fd;
+        FS.streams[s.fd] = stream;
+      }
+      stream.shared = s.shared;
+    }
   }
 
   openStdio(FS, s, fd) {
@@ -99,7 +123,8 @@ class Proc {
     } else {
       try {
         stream = FS.open(s.path, s.flags & ~(O_CREAT | O_TRUNC | O_EXCL));
-        if (s.position && FS.isFile(stream.node.mode)) stream.position = s.position;
+        if (s.shared && FS.isFile(stream.node.mode)) stream.shared = s.shared;
+        else if (s.position && FS.isFile(stream.node.mode)) stream.position = s.position;
       } catch (e) {
         stream = FS.open('/dev/null', fd === 0 ? O_RDONLY : O_WRONLY);
       }
@@ -136,6 +161,17 @@ class Proc {
       stdio.push(stdioOfStream(stream));
     }
     return this.kernel.spawn(this, { path, usepath, argv, env, cwd, stdio });
+  }
+
+  async fork(snapshot) {
+    const stdio = [0, 1, 2].map((fd) => {
+      const s = this.FS.getStream(fd);
+      return s ? stdioOfStream(s) : { path: '/dev/null', flags: 2, position: 0 };
+    });
+    const child = new Proc(this.kernel, this, { argv: this.argv, env: this.env, cwd: this.FS.cwd(), stdio });
+    child.forkOf = { FS: this.FS, snapshot };
+    await this.program.start(child);
+    return child.pid;
   }
 
   reap(pid) {
@@ -197,6 +233,7 @@ class Proc {
     if (!this.parent) this.kernel.procs.delete(this.pid);
     this.resolveDone(code);
     this.kernel.changed();
+    this.kernel.onExit?.(this);
   }
 }
 
@@ -369,11 +406,21 @@ export class EmscriptenProgram {
         return {};
       },
       quit: (status, toThrow) => { throw toThrow; },
+      onExit: (code) => proc.terminate(code),
       print: stderr,
       printErr: stderr,
     };
+    proc.program = this;
     const M = await this.factory(opts);
-    const running = M.callMain(proc.argv.slice(1));
+    let running;
+    if (proc.forkOf) {
+      const { snapshot } = proc.forkOf;
+      proc.forkOf = null;
+      running = M.owFork.resume(snapshot);
+    } else {
+      running = M.callMain(proc.argv.slice(1));
+      if (!(running instanceof Promise)) running = (M.owFork && M.owFork.whenDone()) || Promise.resolve(running);
+    }
     running.then(
       (code) => proc.terminate(code | 0),
       (e) => {
