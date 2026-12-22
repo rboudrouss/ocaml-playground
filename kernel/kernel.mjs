@@ -10,6 +10,7 @@ import { E, POLLIN, POLLHUP, Pipe, PipeReadEnd, PipeWriteEnd, SinkEnd, SourceEnd
 export { E, SinkEnd, SourceEnd, concat };
 const O_ACCMODE = 3, O_RDONLY = 0, O_WRONLY = 1, O_CREAT = 64, O_EXCL = 128, O_TRUNC = 512, O_NONBLOCK = 2048;
 const OW_DEV = 'owend';
+const YIELD_MS = 50;
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -39,6 +40,9 @@ class Proc {
     this.module = null;
     this.FS = null;
     this.waiters = new Set();
+    this.handled = new Set();
+    this.pendingSignal = 0;
+    this.lastYield = performance.now();
     this.done = new Promise((resolve) => { this.resolveDone = resolve; });
     if (parent) parent.children.add(this);
     kernel.procs.set(this.pid, this);
@@ -215,8 +219,35 @@ class Proc {
   kill(pid, sig) {
     const p = this.kernel.procs.get(pid);
     if (!p) return 'ESRCH';
-    if (sig !== 0) p.terminate(-sig);
+    if (sig !== 0) p.signal(sig);
     return 0;
+  }
+
+  // a handled signal waits for the process to poll; a second one while it waits kills it
+  signal(sig) {
+    if (this.status !== null) return;
+    if (sig === 9 || !this.handled.has(sig) || this.pendingSignal) { this.terminate(-sig); return; }
+    this.pendingSignal = sig;
+    this.kernel.changed();
+  }
+
+  setHandled(sig, handled) {
+    if (handled) this.handled.add(sig); else this.handled.delete(sig);
+  }
+
+  takeSignal() {
+    const sig = this.pendingSignal;
+    this.pendingSignal = 0;
+    return sig;
+  }
+
+  shouldYield() {
+    return this.pendingSignal !== 0 || performance.now() - this.lastYield >= YIELD_MS;
+  }
+
+  async yield() {
+    await this.kernel.waitChange(this, 0);
+    this.lastYield = performance.now();
   }
 
   // the end of the process

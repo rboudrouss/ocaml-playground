@@ -105,6 +105,16 @@ CAMLprim value __wrap_spawn_unix_byte(value *argv)
   return Val_int(pid);
 }
 
+extern int ow_js_poll(void);
+extern void ow_js_yield(void);
+
+/* called by the interpreter now and then (deps/ocamlrun) */
+void ow_poll(void)
+{
+  if (ow_js_poll()) ow_js_yield();
+  ow_signalled();
+}
+
 /* the stub libraries linked into the runtime are empty side modules */
 extern void *__real_dlsym(void *h, const char *name);
 void *__wrap_dlsym(void *h, const char *name)

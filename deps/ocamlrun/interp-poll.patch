@@ -1,0 +1,33 @@
+The interpreter polls the kernel when it returns to its caller (every
+Reentry_polls polls): the other processes run and signals are delivered.
+It replaces the one of libcamlrun.a (--wrap=caml_bytecode_interpreter),
+which keeps caml_compiled_apply_hook.
+
+--- a/runtime/interp.c
++++ b/runtime/interp.c
+@@ -250,7 +250,7 @@
+ /* The interpreter itself */
+ 
+ /* ocaml-emcc: see patches/5.x/0003-interpreter-applies-compiled-closures.patch */
+-value (*caml_compiled_apply_hook)(value, int, value *) = NULL;
++extern value (*caml_compiled_apply_hook)(value, int, value *);
+ 
+ #ifdef Arity_closinfo
+ #define Is_compiled(clos) \
+@@ -297,6 +297,8 @@
+ 
+ static __attribute__((noinline)) value interpreter(Interpreter_params);
+ 
++extern void ow_poll(void);
++
+ value Interpreter(Interpreter_params)
+ {
+   volatile value exn_bucket = Val_unit;
+@@ -316,6 +318,7 @@
+   do {
+     caml_emcc_reentry = &reentry;
+     res = interpreter(Interpreter_args);
++    if (reentry.mode == Reentry_resume) ow_poll();
+   } while (reentry.mode == Reentry_resume);
+   return res;
+ }

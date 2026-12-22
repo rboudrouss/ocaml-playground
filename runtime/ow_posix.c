@@ -33,6 +33,16 @@ extern int ow_js_pipe(int *fds, int flags);
 extern int ow_js_getpid(void);
 extern int ow_js_getppid(void);
 extern int ow_js_kill(int pid, int sig);
+extern void ow_js_sigaction(int sig, int handled);
+extern int ow_js_take_signal(void);
+
+/* the signal the kernel holds for the process, raised: its handler runs */
+int ow_signalled(void)
+{
+  int sig = ow_js_take_signal();
+  if (sig) raise(sig);
+  return sig;
+}
 
 /* argv and envp travel as one buffer: path, cwd, argc, argv..., envc, envp... */
 struct buf { char *p; size_t len, cap; };
@@ -108,6 +118,7 @@ pid_t ow_waitpid(pid_t pid, int *wstatus, int options)
     }
     if (options & WNOHANG) return 0;
     ow_js_wait_child(pid);
+    if (ow_signalled()) { errno = EINTR; return -1; }
   }
 }
 
@@ -140,6 +151,7 @@ static int block_until(int fd, int events)
   while (ow_js_would_block(fd, events)) {
     short ev = (short)events;
     ow_js_wait_fds(&fd, &ev, 1, -1);
+    if (ow_signalled()) { errno = EINTR; return -1; }
   }
   return 0;
 }
@@ -164,6 +176,7 @@ int __wrap_poll(struct pollfd *fds, nfds_t n, int timeout)
       r = ow_js_wait_fds(fv, ev, (int)n, timeout);
       free(fv);
       free(ev);
+      if (ow_signalled()) { errno = EINTR; return -1; }
       if (r == 0) return 0;
     }
   }
@@ -196,6 +209,7 @@ int __wrap_select(int n, fd_set *rs, fd_set *ws, fd_set *es, struct timeval *tv)
         if (e) { fv[k] = fd; ev[k] = e; k++; }
       }
       r = ow_js_wait_fds(fv, ev, k, timeout);
+      if (ow_signalled()) { errno = EINTR; return -1; }
       if (r == 0) {
         if (rs) FD_ZERO(rs);
         if (ws) FD_ZERO(ws);
@@ -298,6 +312,22 @@ ssize_t splice(int in, off_t *in_off, int out, off_t *out_off, size_t len, unsig
 {
   errno = EINVAL;
   return -1;
+}
+
+extern int __real_sigaction(int sig, const struct sigaction *restrict sa, struct sigaction *restrict old);
+int __wrap_sigaction(int sig, const struct sigaction *restrict sa, struct sigaction *restrict old)
+{
+  int r = __real_sigaction(sig, sa, old);
+  if (r == 0 && sa != NULL) ow_js_sigaction(sig, sa->sa_handler != SIG_DFL);
+  return r;
+}
+
+extern void (*__real_signal(int sig, void (*handler)(int)))(int);
+void (*__wrap_signal(int sig, void (*handler)(int)))(int)
+{
+  void (*r)(int) = __real_signal(sig, handler);
+  if (r != SIG_ERR) ow_js_sigaction(sig, handler != SIG_DFL);
+  return r;
 }
 
 int sigsuspend(const sigset_t *mask)

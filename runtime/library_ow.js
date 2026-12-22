@@ -52,6 +52,19 @@ addToLibrary({
   ow_js_getppid__sig: 'i',
   ow_js_getppid: () => (Module['owProc'] ? Module['owProc'].ppid : 0),
 
+  ow_js_sigaction__sig: 'vii',
+  ow_js_sigaction: (sig, handled) => { if (Module['owProc']) Module['owProc'].setHandled(sig, handled); },
+
+  ow_js_take_signal__sig: 'i',
+  ow_js_take_signal: () => (Module['owProc'] ? Module['owProc'].takeSignal() : 0),
+
+  ow_js_poll__sig: 'i',
+  ow_js_poll: () => (Module['owProc'] && Module['owProc'].shouldYield() ? 1 : 0),
+
+  ow_js_yield__sig: 'v',
+  ow_js_yield__async: ASYNCIFY == 1 ? 'auto' : true,
+  ow_js_yield: async () => { await Module['owProc'].yield(); },
+
   ow_js_adapt_primitive__deps: ['$addFunction', '$getWasmTableEntry'],
   ow_js_adapt_primitive__sig: 'pp',
   ow_js_adapt_primitive: (p) => {

@@ -97,6 +97,7 @@ export class SourceEnd extends End {
     this.chunks = [];
     this.size = 0;
     this.closed = false;
+    this.eofs = 0;
     if (data !== undefined) { this.push(data); this.close(); }
   }
   push(data) {
@@ -105,17 +106,20 @@ export class SourceEnd extends End {
     this.kernel.changed();
   }
   close() { this.closed = true; this.kernel.changed(); }
+  // an end of file for the next read only, as Ctrl-D in a terminal
+  eof() { this.eofs++; this.kernel.changed(); }
   canRead() { return true; }
   read(len) {
     if (this.size > 0) return Pipe.prototype.take.call(this, len);
+    if (this.eofs > 0) { this.eofs--; return new Uint8Array(0); }
     return this.closed ? new Uint8Array(0) : null;
   }
   readBlocks() {
-    const blocks = this.size === 0 && !this.closed;
+    const blocks = this.size === 0 && !this.closed && this.eofs === 0;
     if (blocks && !this.drained) { this.drained = true; this.onDrained?.(); }
     return blocks;
   }
-  pollMask() { return this.size > 0 || this.closed ? POLLIN : 0; }
+  pollMask() { return this.size > 0 || this.closed || this.eofs > 0 ? POLLIN : 0; }
 }
 
 export class FileEnd extends End {

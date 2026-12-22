@@ -82,8 +82,9 @@ env:
 comma := ,
 # libc functions the kernel replaces (runtime/ow_posix.c), and OCaml primitives (runtime/ow.c)
 WRAPPED_LIBC := waitpid wait wait4 getpid getppid kill __wasi_fd_read poll select pipe pipe2 system \
-  posix_spawn posix_spawnp execv execve execvp execvpe fcntl
-WRAPPED := $(WRAPPED_LIBC) caml_unix_spawn caml_unix_sigprocmask spawn_unix_byte dlsym caml_dlsym
+  posix_spawn posix_spawnp execv execve execvp execvpe fcntl signal sigaction
+WRAPPED := $(WRAPPED_LIBC) caml_unix_spawn caml_unix_sigprocmask spawn_unix_byte dlsym caml_dlsym \
+  caml_bytecode_interpreter
 KERNEL_JS := runtime/library_ow.js runtime/pre.js
 KERNEL_FLAGS := -sMODULARIZE=1 -sEXPORT_ES6=1 -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
   -sEXPORTED_RUNTIME_METHODS=FS,PROXYFS,callMain -lproxyfs.js \
@@ -112,7 +113,17 @@ $(OBJ)/ow_caml.o: runtime/ow.c runtime/ow.h
 	mkdir -p $(@D)
 	emcc $(OE_CFLAGS) -c $< -o $@
 
-$(OBJ)/ow.o: $(OBJ)/ow_caml.o $(OBJ)/ow_posix.o
+# ocaml-emcc's interpreter, polling the kernel (deps/ocamlrun)
+OCAML_RUNTIME = $(OPAM_SWITCH_PREFIX)/emcc-sysroot/wasm64/build/ocaml/runtime
+$(OBJ)/interp.o: $(OCAML_RUNTIME)/interp.c deps/ocamlrun/interp-poll.patch
+	rm -rf $(OBJ)/interp
+	mkdir -p $(OBJ)/interp/runtime
+	cp $< $(OBJ)/interp/runtime/
+	patch -s -d $(OBJ)/interp -p1 < deps/ocamlrun/interp-poll.patch
+	emcc -I $(OCAML_RUNTIME) $(OE_CFLAGS) -DCAMLDLLIMPORT= -DIN_CAML_RUNTIME \
+	  -Dcaml_bytecode_interpreter=__wrap_caml_bytecode_interpreter -c $(OBJ)/interp/runtime/interp.c -o $@
+
+$(OBJ)/ow.o: $(OBJ)/ow_caml.o $(OBJ)/ow_posix.o $(OBJ)/interp.o
 	emcc -m64 -r $^ -o $@
 
 $(OBJ)/libow_posix.a: $(OBJ)/ow_posix.o
