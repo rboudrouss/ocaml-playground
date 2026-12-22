@@ -8,7 +8,7 @@ import { tar } from '../kernel/tar.mjs';
 const here = path.dirname(new URL(import.meta.url).pathname);
 const prefix = process.env.OPAM_SWITCH_PREFIX;
 const [out = path.join(here, '../out/bundle/base.tar.gz'), ...rest] = process.argv.slice(2);
-const roots = rest.length ? rest : ['ocaml', 'dune'];
+const roots = rest.length ? rest : ['ocaml', 'dune', 'ocaml-options-vanilla', 'base-bigarray', 'base-domains', 'base-effects', 'base-nnp'];
 const skipped = /^lib\/ocaml\/compiler-libs\/.*\.cmt$|^bin\/(ocamldoc|ocamldebug|ocamlcmt|ocamlprof|ocamlcp|ocamlmklib|ocamlmktop)(\.byte)?$|^lib\/ocaml\/expunge$|^lib\/ocaml\/ocamldoc\//;
 // ocamlc reads the symbols of these ELF files; programs load wasm ones from ow-stublibs
 function hostStublibs(name) {
