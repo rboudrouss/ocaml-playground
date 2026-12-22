@@ -28,6 +28,7 @@ export function ShareDialog({ active, project, origins, prepare, onClose }: Prop
 
   useEffect(() => {
     let stale = false;
+    setResult(null);
     (async () => {
       await prepare();
       const dir = (scope === "file" ? active : scope === "project" ? project : null) ?? "/work";

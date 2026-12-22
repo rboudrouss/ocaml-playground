@@ -42,7 +42,7 @@ try {
   const fileLink = await page.inputValue(".share-url textarea");
   if (!fileLink.includes("file=hello%2Flib%2Fhello.ml")) throw new Error(`no ?file in ${fileLink}`);
   await page.click(".share-options label:has-text('Its dune project')");
-  await page.waitForFunction((l) => document.querySelector(".share-url textarea")?.value !== l, fileLink);
+  await page.waitForFunction((l) => ![l, ""].includes(document.querySelector(".share-url textarea")?.value ?? ""), fileLink);
   const projectLink = await page.inputValue(".share-url textarea");
   if ((await page.evaluate(() => navigator.clipboard.readText())) !== projectLink) throw new Error("the link was not copied");
   await page.keyboard.press("Escape");
