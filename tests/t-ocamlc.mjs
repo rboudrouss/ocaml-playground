@@ -1,9 +1,6 @@
-import { makeKernel, copyIn, run, prefix } from './node-env.mjs';
+import { makeKernel, run } from './node-env.mjs';
 const k = await makeKernel();
 const FS = k.rootFS;
-const lib = prefix + '/lib/ocaml';
-copyIn(FS, lib, '/opam/lib/ocaml', (p) => !p.includes('compiler-libs') && !p.endsWith('.a') && !p.endsWith('.cmx') && !p.endsWith('.cmxa') && !p.endsWith('.ml') && !p.endsWith('.cmt') && !p.endsWith('.cmti'));
-for (const t of ['ocamlc', 'ocamldep', 'ocamllex']) copyIn(FS, `${prefix}/bin/${t}.byte`, `/opam/bin/${t}`);
 FS.mkdirTree('/work/hello');
 FS.writeFile('/work/hello/hello.ml', 'let () = Printf.printf "hello %d\\n" (List.length [1;2;3]); print_string (input_line stdin)\n');
 FS.writeFile('/work/hello/sub.ml', 'let () = let ic = Unix.open_process_in "ocamlc -version" in print_endline ("child says " ^ input_line ic); ignore (Unix.close_process_in ic); exit (Sys.command "ocamlc -vnum > v.txt")\n');

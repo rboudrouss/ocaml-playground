@@ -1,19 +1,8 @@
 import fs from 'fs';
-import path from 'path';
-import { createRequire } from 'module';
-import { makeKernel, addDune, run, prefix } from './node-env.mjs';
-import { installHost } from '../bundle/host.mjs';
-import { EmscriptenProgram } from '../kernel/kernel.mjs';
+import { makeKernel, run } from './node-env.mjs';
 
-const require = createRequire(import.meta.url);
-const here = path.dirname(new URL(import.meta.url).pathname);
 const k = await makeKernel();
-await addDune(k, path.join(here, '../dune-wasm/out'));
-const createOpam = require(path.join(here, '../opam-wasm/out/opam.js'));
-k.register('/opam/bin/opam', new EmscriptenProgram(createOpam, await WebAssembly.compile(fs.readFileSync(path.join(here, '../opam-wasm/out/opam.wasm')))));
 const FS = k.rootFS;
-installHost(FS, prefix, ['ocaml', 'dune']);
-
 const index = process.env.OW_INDEX || '/tank/work/data/ocaml-web/index.tar.gz';
 FS.mkdirTree('/opam/.ow');
 FS.writeFile('/opam/.ow/index.tar.gz', fs.readFileSync(index));

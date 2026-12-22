@@ -1,9 +1,6 @@
-import { makeKernel, addDune, copyIn, run, prefix } from './node-env.mjs';
+import { makeKernel, run } from './node-env.mjs';
 const k = await makeKernel();
-await addDune(k, new URL('../dune-wasm/out', import.meta.url).pathname);
 const FS = k.rootFS;
-copyIn(FS, prefix + '/lib/ocaml', '/opam/lib/ocaml', (p) => !p.includes('compiler-libs') && !/\.(a|cmx|cmxa|ml|cmt|cmti|o)$/.test(p));
-for (const t of ['ocamlc', 'ocamldep', 'ocamllex', 'ocamlobjinfo']) copyIn(FS, `${prefix}/bin/${t}.byte`, `/opam/bin/${t}`);
 const files = {
   'dune-project': '(lang dune 3.0)\n',
   'bin/dune': '(executable (name main) (libraries mylib unix))\n',
