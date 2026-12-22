@@ -2,7 +2,7 @@ import { makeKernel, writeTree, run } from './node-env.mjs';
 import { SinkEnd, SourceEnd } from '../kernel/kernel.mjs';
 import { defaultEnv } from '../kernel/boot.mjs';
 
-const k = await makeKernel({ programs: ['dune', 'opam', 'ocamllsp'] });
+const k = await makeKernel();
 writeTree(k.rootFS, '/work/p', {
   'dune-project': '(lang dune 3.0)\n',
   'bin/dune': '(executable (name main) (libraries mylib))\n',

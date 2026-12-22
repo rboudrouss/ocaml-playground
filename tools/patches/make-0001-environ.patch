@@ -1,0 +1,12 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -1172,6 +1172,9 @@
+ main (int argc, char **argv, char **envp)
+ #endif
+ {
++#ifdef __EMSCRIPTEN__
++  envp = environ;
++#endif
+   int makefile_status = MAKE_SUCCESS;
+   struct goaldep *read_files;
+   PATH_VAR (current_directory);

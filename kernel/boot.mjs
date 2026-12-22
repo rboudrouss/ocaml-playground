@@ -4,7 +4,7 @@ import { untarInto, gunzip } from './tar.mjs';
 
 // load(name) -> { factory, module: WebAssembly.Module } for ocamlrun and the programs
 // of /opam/bin; bundles: tar (or tar.gz) images of / to unpack
-export async function boot({ load, bundles = [], programs = ['dune', 'opam'] }) {
+export async function boot({ load, bundles = [], programs = ['dune', 'opam', 'ocamllsp', 'ocamlyacc', 'make'] }) {
   const ocamlrun = await load('ocamlrun');
   const root = await ocamlrun.factory({
     noInitialRun: true,

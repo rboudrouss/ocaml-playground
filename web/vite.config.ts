@@ -5,17 +5,17 @@ import react from "@vitejs/plugin-react";
 import { type Connect, defineConfig, type Plugin } from "vite";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const assets: Record<string, string> = {
-  "wasm/ocamlrun.js": "runtime/out/ocamlrun.js",
-  "wasm/ocamlrun.wasm": "runtime/out/ocamlrun.wasm",
-  "wasm/dune.js": "dune-wasm/out/dune.js",
-  "wasm/dune.wasm": "dune-wasm/out/dune.wasm",
-  "wasm/opam.js": "opam-wasm/out/opam.js",
-  "wasm/opam.wasm": "opam-wasm/out/opam.wasm",
-  "wasm/ocamllsp.js": "lsp-wasm/out/ocamllsp.js",
-  "wasm/ocamllsp.wasm": "lsp-wasm/out/ocamllsp.wasm",
-  "bundle/base.tar.gz": "out/bundle/base.tar.gz",
+const programs: Record<string, string> = {
+  ocamlrun: "runtime/out",
+  dune: "dune-wasm/out",
+  opam: "opam-wasm/out",
+  ocamllsp: "lsp-wasm/out",
+  ocamlyacc: "tools/out",
+  make: "tools/out",
 };
+const assets: Record<string, string> = { "bundle/base.tar.gz": "out/bundle/base.tar.gz" };
+for (const [name, dir] of Object.entries(programs))
+  for (const ext of [".js", ".wasm"]) assets[`wasm/${name}${ext}`] = `${dir}/${name}${ext}`;
 const types: Record<string, string> = { ".wasm": "application/wasm", ".js": "text/javascript", ".gz": "application/gzip" };
 
 // the programs of the kernel and the base image, from their build directories
