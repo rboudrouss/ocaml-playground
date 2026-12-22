@@ -81,6 +81,7 @@ export class LazyProgram {
 export const defaultEnv = {
   PATH: '/opam/bin:/bin:/usr/bin',
   OCAMLLIB: '/opam/lib/ocaml',
+  OCAML_TOPLEVEL_PATH: '/opam/lib/toplevel',
   OPAM_SWITCH_PREFIX: '/opam',
   HOME: '/home',
   TMPDIR: '/tmp',
