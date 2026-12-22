@@ -664,7 +664,6 @@ let update () =
   if run ~dir:"/" [ "curl"; "-fsSL"; "-o"; tmp; index_url ] <> 0 then fail "could not download %s" index_url;
   rm_rf (prefix ^/ "repo");
   extract ~strip:false tmp (prefix ^/ "repo");
-  Sys.remove tmp;
   say "Updated the package index: %d packages" (List.length (ls packages_dir))
 
 let var = function
