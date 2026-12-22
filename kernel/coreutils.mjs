@@ -59,9 +59,50 @@ function mkdirP(FS, p) {
   }
 }
 
+const corsHosts = new Set(['raw.githubusercontent.com', 'api.github.com', 'objects.githubusercontent.com']);
+
+async function fetchVia(url, env) {
+  const proxy = env.OW_PROXY;
+  if (!proxy || corsHosts.has(new URL(url).host)) return fetch(url);
+  return fetch(proxy + url);
+}
+
 const cmds = {
   sh: shMain,
   bash: shMain,
+  async curl(ctx) {
+    const args = ctx.argv.slice(1);
+    let out = null;
+    let fail = false;
+    const urls = [];
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (a === '-o' || a === '--output') out = args[++i];
+      else if (a === '-f' || a === '--fail') fail = true;
+      else if (a === '-O' || a === '--remote-name') out = '';
+      else if (/^-[a-zA-Z]+$/.test(a)) {
+        if (a.includes('f')) fail = true;
+        if (a.endsWith('o')) out = args[++i];
+        else if (a.includes('O')) out = '';
+      } else if (!a.startsWith('-')) urls.push(a);
+    }
+    for (const url of urls) {
+      if (url.startsWith('file://')) {
+        const src = stat(ctx.fs, url.slice(7)) && ctx.fs.readFile(url.slice(7));
+        if (!src) { ctx.write(2, `curl: (37) ${url}: no such file\n`); return 37; }
+        if (out === null) ctx.write(1, src);
+        else ctx.fs.writeFile(abs(ctx, out || base(url)), src);
+        continue;
+      }
+      let res;
+      try { res = await fetchVia(url, ctx.env); } catch (e) { ctx.write(2, `curl: (7) ${url}: ${e.message}\n`); return 7; }
+      if (fail && !res.ok) { ctx.write(2, `curl: (22) ${url}: ${res.status}\n`); return 22; }
+      const data = new Uint8Array(await res.arrayBuffer());
+      if (out === null) ctx.write(1, data);
+      else ctx.fs.writeFile(abs(ctx, out || base(new URL(url).pathname)), data);
+    }
+    return 0;
+  },
   async cat(ctx) {
     const files = ctx.argv.slice(1).filter((a) => a !== '-u');
     if (files.length === 0) { ctx.write(1, await ctx.readAll()); return 0; }
