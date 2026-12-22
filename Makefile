@@ -81,7 +81,7 @@ comma := ,
 # libc functions the kernel replaces (runtime/ow_posix.c), and OCaml primitives (runtime/ow.c)
 WRAPPED_LIBC := waitpid wait wait4 getpid getppid kill __wasi_fd_read poll select pipe pipe2 system \
   posix_spawn posix_spawnp execv execve execvp execvpe fcntl
-WRAPPED := $(WRAPPED_LIBC) caml_unix_spawn caml_unix_sigprocmask spawn_unix_byte dlsym
+WRAPPED := $(WRAPPED_LIBC) caml_unix_spawn caml_unix_sigprocmask spawn_unix_byte dlsym caml_dlsym
 KERNEL_JS := runtime/library_ow.js runtime/pre.js
 KERNEL_FLAGS := -sMODULARIZE=1 -sEXPORT_ES6=1 -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
   -sEXPORTED_RUNTIME_METHODS=FS,PROXYFS,callMain -lproxyfs.js \

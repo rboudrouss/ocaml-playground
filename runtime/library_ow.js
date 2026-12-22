@@ -52,6 +52,13 @@ addToLibrary({
   ow_js_getppid__sig: 'i',
   ow_js_getppid: () => (Module['owProc'] ? Module['owProc'].ppid : 0),
 
+  ow_js_adapt_primitive__deps: ['$addFunction', '$getWasmTableEntry'],
+  ow_js_adapt_primitive__sig: 'pp',
+  ow_js_adapt_primitive: (p) => {
+    var f = getWasmTableEntry(p);
+    return f && f.length === 0 ? addFunction((unit) => f(), 'jj') : p;
+  },
+
   ow_js_kill__deps: ['$owErr'],
   ow_js_kill__sig: 'iii',
   ow_js_kill: (pid, sig) => owErr(Module['owProc'].kill(pid, sig)),

@@ -116,3 +116,12 @@ void *__wrap_dlsym(void *h, const char *name)
   if (p != NULL || snprintf(wrapped, sizeof wrapped, "__wrap_%s", name) >= (int)sizeof wrapped) return p;
   return __real_dlsym(RTLD_DEFAULT, wrapped);
 }
+
+/* a stub defined without parameters (value f()) is called with one, which wasm refuses */
+extern void *ow_js_adapt_primitive(void *p);
+extern void *__real_caml_dlsym(void *h, const char *name);
+void *__wrap_caml_dlsym(void *h, const char *name)
+{
+  void *p = __real_caml_dlsym(h, name);
+  return p == NULL ? NULL : ow_js_adapt_primitive(p);
+}
