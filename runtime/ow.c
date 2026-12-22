@@ -73,7 +73,16 @@ int ow_spawn(const char *path, int usepath, char *const argv[], char *const envp
   struct buf b = { NULL, 0, 0 };
   char here[4096];
   int r;
-  if (cwd == NULL) cwd = getcwd(here, sizeof here) != NULL ? here : "/";
+  if (cwd == NULL || cwd[0] != '/') {
+    size_t n;
+    if (getcwd(here, sizeof here) == NULL) strcpy(here, "/");
+    n = strlen(here);
+    if (cwd != NULL && n + strlen(cwd) + 2 < sizeof here) {
+      if (here[n - 1] != '/') here[n++] = '/';
+      strcpy(here + n, cwd);
+    }
+    cwd = here;
+  }
   put(&b, path);
   put_int(&b, usepath);
   put(&b, cwd);
