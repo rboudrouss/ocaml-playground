@@ -17,6 +17,7 @@
 #include <stdio.h>
 
 #include <emscripten.h>
+#include <wasi/api.h>
 
 #include "ow.h"
 
@@ -155,6 +156,13 @@ ssize_t __wrap_readv(int fd, const struct iovec *iov, int n)
 {
   if (block_until(fd, POLLIN) < 0) return -1;
   return __real_readv(fd, iov, n);
+}
+
+extern __wasi_errno_t __real___wasi_fd_read(__wasi_fd_t fd, const __wasi_iovec_t *iovs, size_t n, __wasi_size_t *nread);
+__wasi_errno_t __wrap___wasi_fd_read(__wasi_fd_t fd, const __wasi_iovec_t *iovs, size_t n, __wasi_size_t *nread)
+{
+  if (block_until(fd, POLLIN) < 0) return errno;
+  return __real___wasi_fd_read(fd, iovs, n, nread);
 }
 
 extern int __real_poll(struct pollfd *fds, nfds_t n, int timeout);
