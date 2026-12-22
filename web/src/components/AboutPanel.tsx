@@ -24,10 +24,15 @@ const shortcuts: [string, string][] = [
   ["Ctrl+S", "Save"],
   ["Ctrl+B", "Build"],
   ["Ctrl+Enter", "Build and run"],
+  ["Shift+Enter", "Send the selection or the line to the toplevel"],
   ["F12, Ctrl+click", "Go to definition"],
   ["F8, Shift+F8", "Next, previous problem"],
   ["Ctrl+F", "Find, replace"],
-  ["Ctrl+C", "Interrupt the terminal's program"],
+  ["Ctrl+C", "Interrupt the terminal's program, again if it does not stop"],
+  ["Ctrl+D", "End of input: leaves the toplevel"],
+  ["Up, Down", "History, one per shell and toplevel"],
+  ["Ctrl+W, Ctrl+K, Ctrl+U", "Delete a word, to the end, to the start"],
+  ["Ctrl+←, Ctrl+→", "Move by word"],
 ];
 
 const jspi = () => "Suspending" in WebAssembly && "promising" in WebAssembly;

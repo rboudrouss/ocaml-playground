@@ -46,7 +46,7 @@ export class KernelClient {
   versions = (name: string) => this.call<string[]>("versions", name);
   stdin = (pid: number, data: string) => this.call<void>("stdin", pid, data);
   eof = (pid: number) => this.call<void>("eof", pid);
-  interrupt = (pid: number) => this.call<void>("interrupt", pid);
+  interrupt = (pid: number) => this.call<boolean>("interrupt", pid);
   reset = () => this.call<void>("reset");
   files = (dir: string) => this.call<FileEntry[]>("files", dir);
   importFiles = (dir: string, entries: FileEntry[]) => this.call<void>("importFiles", dir, entries);
@@ -57,7 +57,7 @@ export class KernelClient {
   keep = () => this.call<[string, string][]>("keep");
 
   // runs argv; onOut receives its output; resolves to the exit code
-  async exec(argv: string[], onOut: (data: string, fd: number) => void, opts: { cwd?: string } = {}) {
+  async exec(argv: string[], onOut: (data: string, fd: number) => void, opts: { cwd?: string; extraEnv?: Record<string, string> } = {}) {
     let pid = -1;
     const early: any[] = [];
     let done: (code: number) => void = () => {};

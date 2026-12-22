@@ -97,7 +97,7 @@ type Props = {
   diagnostics: Diagnostic[];
   onChange: (text: string) => void;
   onSave: () => void;
-  extraKeys?: { key: string; run: () => boolean }[];
+  extraKeys?: { key: string; run: (view: EditorView) => boolean }[];
   goto?: { line: number; col: number } | null;
   onDefinition?: (path: string, line: number, col: number) => void;
   dark?: boolean;

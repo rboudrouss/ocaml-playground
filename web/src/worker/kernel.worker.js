@@ -275,12 +275,28 @@ const api = {
     return pid;
   },
   stdin(pid, data) { live.get(pid)?.input.push(data); },
-  eof(pid) { live.get(pid)?.input.close(); },
+  eof(pid) {
+    const l = live.get(pid);
+    if (l && foreground(l.proc) !== l.proc) l.input.eof();
+  },
+  // true when the shell itself is in the foreground
   interrupt(pid) {
     const l = live.get(pid);
-    if (!l) return;
+    if (!l) return false;
     const f = foreground(l.proc);
-    if (f !== l.proc || l.proc.argv[0] !== 'sh') f.terminate(-2);
+    if (f === l.proc && l.proc.argv[0] === 'sh') return true;
+    f.signal(2);
+    return false;
+  },
+  stop(pid) {
+    const l = live.get(pid);
+    if (l) for (let f = foreground(l.proc); f && f !== l.proc; f = f.parent) f.terminate(-2);
+  },
+  foreground(pid) {
+    const l = live.get(pid);
+    if (!l) return null;
+    const f = foreground(l.proc);
+    return { pid: f.pid, argv: f.argv };
   },
 };
 

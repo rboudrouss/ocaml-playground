@@ -341,6 +341,26 @@ export function App() {
     term.current?.run(`cd ${root} && ./${exe}`);
   }, [active, build, projectRoot]);
 
+  const toplevel = useCallback(async (phrase?: string) => {
+    const t = term.current;
+    if (!t) return;
+    setBottom("terminal");
+    const inToplevel = async () => ((await t.foreground())?.argv ?? []).some((a) => /(^|\/)ocaml$/.test(a));
+    if (!(await inToplevel())) {
+      await saveAll();
+      const root = projectOf(active);
+      const topfind = (await kernel.exists("/opam/lib/toplevel/topfind")) || (await kernel.exists("/opam/lib/ocaml/topfind"));
+      const init = [topfind && '#use "topfind";;', root && '#use_output "dune top";;'].filter(Boolean).join("\n");
+      await kernel.write("/tmp/ocamlinit.ml", init + "\n");
+      await t.run(`cd ${root ?? "/work"} && ocaml -init /tmp/ocamlinit.ml`);
+      for (let i = 0; i < 200 && !(await inToplevel()); i++) await new Promise((r) => setTimeout(r, 50));
+    }
+    if (phrase) t.type(/;;\s*$/.test(phrase) ? phrase.trimEnd() + "\n" : phrase.trimEnd() + ";;\n");
+    else t.focus();
+  }, [active, projectOf, saveAll]);
+  const toplevelRef = useRef(toplevel);
+  toplevelRef.current = toplevel;
+
   const runOpam = useCallback(async (args: string[]) => {
     const { code } = await runLogged(["opam", ...args], "/work");
     setPkgVersion((v) => v + 1);
@@ -566,7 +586,7 @@ export function App() {
         <span className="brand">OCaml Web</span>
         <button disabled={busy} onClick={build} title="dune build (Ctrl+B)"><Hammer size={14} /> Build</button>
         <button disabled={busy} onClick={run} title="Build and run the executable (Ctrl+Enter)"><Play size={14} /> Run</button>
-        <button onClick={() => { setBottom("terminal"); term.current?.run("ocaml"); }} title="OCaml toplevel in the terminal"><SquareTerminal size={14} /> Toplevel</button>
+        <button onClick={() => toplevel()} title="OCaml toplevel with the project's libraries (Shift+Enter in the editor sends the selection)"><SquareTerminal size={14} /> Toplevel</button>
         {!link.embed && <button onClick={() => setDialog("share")} title="A link to these files"><Share2 size={14} /> Share</button>}
         <span className="topbar-status">
           {busy && <><Loader2 className="spin" size={14} /> working</>}
@@ -632,6 +652,11 @@ export function App() {
               extraKeys={[
                 { key: "Mod-b", run: () => { build(); return true; } },
                 { key: "Mod-Enter", run: () => { run(); return true; } },
+                { key: "Shift-Enter", run: (v) => {
+                  const sel = v.state.selection.main;
+                  toplevelRef.current(sel.empty ? v.state.doc.lineAt(sel.head).text : v.state.sliceDoc(sel.from, sel.to));
+                  return true;
+                } },
                 { key: "F8", run: () => nextProblem(1) },
                 { key: "Shift-F8", run: () => nextProblem(-1) },
               ]}
@@ -639,7 +664,7 @@ export function App() {
           ) : (
             <div className="empty">
               <p>Open a file from the explorer, or drop files, folders and archives here.</p>
-              <p>Ctrl+S saves, Ctrl+B builds, Ctrl+Enter runs.</p>
+              <p>Ctrl+S saves, Ctrl+B builds, Ctrl+Enter runs, Shift+Enter sends the selection to the toplevel.</p>
             </div>
           )}
           <div className="sash horizontal" onMouseDown={(e) => drag(e, "y", bottomHeight, setBottomHeight, 80, innerHeight - 160, true)} />
