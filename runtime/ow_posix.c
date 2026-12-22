@@ -11,7 +11,6 @@
 #include <sys/resource.h>
 #include <sys/select.h>
 #include <sys/types.h>
-#include <sys/uio.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -143,20 +142,6 @@ static int block_until(int fd, int events)
     ow_js_wait_fds(&fd, &ev, 1, -1);
   }
   return 0;
-}
-
-extern ssize_t __real_read(int fd, void *buf, size_t n);
-ssize_t __wrap_read(int fd, void *buf, size_t n)
-{
-  if (block_until(fd, POLLIN) < 0) return -1;
-  return __real_read(fd, buf, n);
-}
-
-extern ssize_t __real_readv(int fd, const struct iovec *iov, int n);
-ssize_t __wrap_readv(int fd, const struct iovec *iov, int n)
-{
-  if (block_until(fd, POLLIN) < 0) return -1;
-  return __real_readv(fd, iov, n);
 }
 
 extern __wasi_errno_t __real___wasi_fd_read(__wasi_fd_t fd, const __wasi_iovec_t *iovs, size_t n, __wasi_size_t *nread);
