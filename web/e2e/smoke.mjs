@@ -29,6 +29,12 @@ try {
   await typeTerm("Camel");
   await waitTerm("Hello, Camel!");
   step("ran");
+  await typeTerm("make --version | head -1; echo tool-x | sed s/x/sed/; awk 'BEGIN { print \"tool-\" \"awk\" }'; echo grep-ok | grep -c ok | tr 1 Y");
+  await waitTerm("tool-sed");
+  await waitTerm("tool-awk");
+  await waitTerm("GNU Make");
+  await waitTerm("Y");
+  step("tools");
   await typeTerm("opam update");
   await waitTerm("Updated the package index", 300000);
   step("index");
