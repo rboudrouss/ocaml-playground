@@ -18,13 +18,15 @@ link() {
   nice -n 19 ocaml-emcc --target wasm64 link _obj/launcher.bc -o out/ocamlrun.js --interpreted --dynlink --jspi \
     -l _obj/ow.o -- -sEXPORT_NAME=createOcamlrun $KERNEL_LINK_FLAGS "$@"
 }
-# the main module exports what plugins may call, but not the wrapped
-# functions, whose originals are not linked
+# the main module exports what plugins may call, the wrapped functions
+# under their __wrap_ names (their originals are not linked)
 link >/dev/null 2>&1 || true
 python3 -c '
 import json, sys
 wrapped = set(sys.argv[2].split())
-names = [n for n in json.load(open(sys.argv[1])) if n.lstrip("_") not in wrapped]
+exports = json.load(open(sys.argv[1]))
+names = [n for n in exports if n.lstrip("_") not in wrapped]
+names += ["___wrap_" + n.lstrip("_") for n in exports if n.lstrip("_") in wrapped]
 json.dump(names, open("_obj/exports.json", "w"))
 ' out/.ocamlrun.ocaml-emcc/exports.json "$KERNEL_WRAPPED"
 link -sEXPORTED_FUNCTIONS=@_obj/exports.json

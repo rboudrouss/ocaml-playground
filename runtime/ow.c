@@ -1,5 +1,7 @@
 #define CAML_INTERNALS
+#include <dlfcn.h>
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -101,4 +103,16 @@ CAMLprim value __wrap_spawn_unix_byte(value *argv)
   free(cwd);
   if (pid < 0) unix_error(-pid, "spawn", argv[2]);
   return Val_int(pid);
+}
+
+/* the stub libraries linked into the runtime are empty side modules */
+extern void *__real_dlsym(void *h, const char *name);
+void *__wrap_dlsym(void *h, const char *name)
+{
+  char wrapped[256];
+  void *p = __real_dlsym(h, name);
+  if (p != NULL || h == RTLD_DEFAULT) return p;
+  p = __real_dlsym(RTLD_DEFAULT, name);
+  if (p != NULL || snprintf(wrapped, sizeof wrapped, "__wrap_%s", name) >= (int)sizeof wrapped) return p;
+  return __real_dlsym(RTLD_DEFAULT, wrapped);
 }

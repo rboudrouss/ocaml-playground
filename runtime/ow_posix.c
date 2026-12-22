@@ -308,3 +308,8 @@ int __wrap_execve(const char *path, char *const argv[], char *const envp[]) { re
 int __wrap_execvp(const char *path, char *const argv[]) { return exec_as_child(path, 1, argv, NULL); }
 int __wrap_execvpe(const char *path, char *const argv[], char *const envp[]) { return exec_as_child(path, 1, argv, envp); }
 
+ssize_t splice(int in, off_t *in_off, int out, off_t *out_off, size_t len, unsigned flags)
+{
+  errno = EINVAL;
+  return -1;
+}
