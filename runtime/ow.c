@@ -134,25 +134,30 @@ int __wrap_kill(pid_t pid, int sig)
   return 0;
 }
 
-static void block_until(int fd, int events)
+static int block_until(int fd, int events)
 {
+  if (ow_js_would_block(fd, events) && (fcntl(fd, F_GETFL) & O_NONBLOCK)) {
+    errno = EAGAIN;
+    return -1;
+  }
   while (ow_js_would_block(fd, events)) {
     short ev = (short)events;
     ow_js_wait_fds(&fd, &ev, 1, -1);
   }
+  return 0;
 }
 
 extern ssize_t __real_read(int fd, void *buf, size_t n);
 ssize_t __wrap_read(int fd, void *buf, size_t n)
 {
-  block_until(fd, POLLIN);
+  if (block_until(fd, POLLIN) < 0) return -1;
   return __real_read(fd, buf, n);
 }
 
 extern ssize_t __real_readv(int fd, const struct iovec *iov, int n);
 ssize_t __wrap_readv(int fd, const struct iovec *iov, int n)
 {
-  block_until(fd, POLLIN);
+  if (block_until(fd, POLLIN) < 0) return -1;
   return __real_readv(fd, iov, n);
 }
 
@@ -335,4 +340,51 @@ CAMLprim value __wrap_caml_unix_spawn(value executable, value args, value optenv
 CAMLprim value __wrap_caml_unix_sigprocmask(value cmd, value sigs)
 {
   return Val_emptylist;
+}
+
+static char **ow_list(value l)
+{
+  int n = 0;
+  for (value c = l; Is_block(c); c = Field(c, 1)) n++;
+  char **v = malloc((n + 1) * sizeof(char *));
+  n = 0;
+  for (value c = l; Is_block(c); c = Field(c, 1)) v[n++] = (char *)String_val(Field(c, 0));
+  v[n] = NULL;
+  return v;
+}
+
+/* the primitive of the opam library spawn (env, cwd, prog, argv, stdin, stdout, stderr, ...) */
+CAMLprim value __wrap_spawn_unix_byte(value *argv)
+{
+  value v_env = argv[0], v_cwd = argv[1], v_prog = argv[2];
+  char **args = ow_list(argv[3]);
+  char **env = Is_block(v_env) ? ow_list(Field(v_env, 0)) : NULL;
+  int fds[3] = { Int_val(argv[4]), Int_val(argv[5]), Int_val(argv[6]) };
+  char *prog = strdup(String_val(v_prog));
+  char *cwd = Is_block(v_cwd) && Tag_val(v_cwd) == 0 ? strdup(String_val(Field(v_cwd, 0))) : NULL;
+  char **args_copy, **env_copy = NULL;
+  int n, pid;
+  for (n = 0; args[n]; n++);
+  args_copy = malloc((n + 1) * sizeof(char *));
+  for (int i = 0; i <= n; i++) args_copy[i] = args[i] ? strdup(args[i]) : NULL;
+  if (env) {
+    for (n = 0; env[n]; n++);
+    env_copy = malloc((n + 1) * sizeof(char *));
+    for (int i = 0; i <= n; i++) env_copy[i] = env[i] ? strdup(env[i]) : NULL;
+  }
+  free(args);
+  free(env);
+  caml_enter_blocking_section();
+  pid = ow_spawn(prog, 0, args_copy, env_copy, cwd, fds);
+  caml_leave_blocking_section();
+  for (char **p = args_copy; *p; p++) free(*p);
+  free(args_copy);
+  if (env_copy) {
+    for (char **p = env_copy; *p; p++) free(*p);
+    free(env_copy);
+  }
+  free(prog);
+  free(cwd);
+  if (pid < 0) unix_error(-pid, "spawn", argv[2]);
+  return Val_int(pid);
 }
