@@ -616,6 +616,38 @@ let parse_request s =
       , Some (`Eq, OpamPackage.Version.of_string (String.sub s (i + 1) (String.length s - i - 1))) )
     | None -> OpamPackage.Name.of_string s, None)
 
+let uninstall n =
+  let d = installed_dir ^/ n in
+  String.split_on_char '\n' (read_file (d ^/ "files"))
+  |> List.iter (fun f -> if f <> "" then try Sys.remove f with Sys_error _ -> ());
+  rm_rf d
+
+let remove args =
+  List.iter
+    (fun n ->
+      if not (Sys.file_exists (installed_dir ^/ n)) then fail "%s is not installed" n;
+      uninstall n;
+      say "⊘ removed %s" n)
+    (List.filter (fun a -> a <> "" && a.[0] <> '-') args)
+
+let affected versions todo inst =
+  let rebuildable (q, _) =
+    not (Sys.file_exists (installed_dir ^/ OpamPackage.name_to_string q ^/ "preinstalled"))
+  in
+  let rec grow acc =
+    let names = OpamPackage.Name.Set.of_list (List.map OpamPackage.name (todo @ List.map fst acc)) in
+    let more =
+      List.filter
+        (fun ((q, opam) as i) ->
+          rebuildable i
+          && (not (List.mem_assoc q acc))
+          && List.exists (fun n -> OpamPackage.Name.Set.mem n names) (deps_formula versions q opam))
+        inst
+    in
+    if more = [] then acc else grow (acc @ more)
+  in
+  grow []
+
 let install args =
   let dry = List.mem "--dry-run" args in
   let requests = List.filter (fun a -> a <> "" && a.[0] <> '-') args |> List.map parse_request in
@@ -625,26 +657,30 @@ let install args =
   let todo = List.filter (fun p -> not (OpamPackage.Set.mem p inst_set)) pkgs in
   if todo = [] then say "Nothing to do."
   else (
-    let opams = List.map (fun p -> p, OpamFile.OPAM.read (OpamFile.make (OpamFilename.of_string (opam_of_repo p)))) todo in
-    let opam_of p = List.assoc p opams in
     let versions =
       List.map (fun p -> OpamPackage.name_to_string p, OpamPackage.version_to_string p) (List.map fst inst @ todo)
     in
-    let todo = order versions todo opam_of in
+    let reinstalled = affected versions todo inst in
+    let opams =
+      List.map (fun p -> p, OpamFile.OPAM.read (OpamFile.make (OpamFilename.of_string (opam_of_repo p)))) todo
+      @ reinstalled
+    in
+    let opam_of p = List.assoc p opams in
+    let todo = order versions (List.map fst opams) opam_of in
     say "The following actions will be performed:";
-    List.iter (fun p -> say "  ∗ install %-24s %s" (OpamPackage.name_to_string p) (OpamPackage.version_to_string p)) todo;
-    if not dry then List.iter (fun p -> build_and_install versions p (opam_of p)) todo)
+    List.iter
+      (fun p ->
+        say "  ∗ %-9s %-24s %s"
+          (if List.mem_assoc p reinstalled then "reinstall" else "install")
+          (OpamPackage.name_to_string p) (OpamPackage.version_to_string p))
+      todo;
+    if not dry then
+      List.iter
+        (fun p ->
+          if List.mem_assoc p reinstalled then uninstall (OpamPackage.name_to_string p);
+          build_and_install versions p (opam_of p))
+        todo)
 
-let remove args =
-  List.iter
-    (fun n ->
-      let d = installed_dir ^/ n in
-      if not (Sys.file_exists d) then fail "%s is not installed" n;
-      String.split_on_char '\n' (read_file (d ^/ "files"))
-      |> List.iter (fun f -> if f <> "" then try Sys.remove f with Sys_error _ -> ());
-      rm_rf d;
-      say "⊘ removed %s" n)
-    (List.filter (fun a -> a <> "" && a.[0] <> '-') args)
 
 let versions_of name =
   ls (packages_dir ^/ name)

@@ -44,6 +44,7 @@ for (const [name, version] of pkgs) {
   entries.push({ path: d + 'version', type: 'file', data: version + '\n' });
   entries.push({ path: d + 'opam', type: 'file', data: opamFile(prefix, name, version) });
   entries.push({ path: d + 'files', type: 'file', data: kept.join('\n') + '\n' });
+  entries.push({ path: d + 'preinstalled', type: 'file', data: '' });
 }
 entries.push({ path: 'opam/lib/stublibs', type: 'dir' });
 for (const n of ['unixbyt', 'camlstrbyt', 'threads', 'camlruntime_eventsbyt'])
