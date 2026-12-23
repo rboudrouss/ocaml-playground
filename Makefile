@@ -2,7 +2,7 @@
 # (https://github.com/rboudrouss/ocaml-emcc) and run by a JavaScript kernel (kernel/).
 #
 #   make             the kernel's programs and images in out/
-#   make runtime     ocamlrun, chost and the kernel's C wrappers
+#   make runtime     ocamlrun, chost, the kernel's C wrappers and the REPL's toplevel
 #   make ocamlc      the page's ocamlc (deps/ocaml)
 #   make tools       ocamlyacc, make, sed, gawk, coreutils, grep, diffutils, findutils and dash
 #   make llvm        clang, wasm-ld and llvm-ar (needs cmake and ninja, the longest build)
@@ -103,7 +103,7 @@ C_CFLAGS = $(filter-out -pthread -fPIC,$(OE_CFLAGS))
 
 ## The runtime ###############################################################
 
-runtime: $(WASM)/ocamlrun.wasm $(WASM)/chost.wasm out/empty.so
+runtime: $(WASM)/ocamlrun.wasm $(WASM)/chost.wasm out/empty.so out/ocaml/repl.byte
 
 $(OBJ)/ow_posix.o: runtime/ow_posix.c runtime/ow.h
 	mkdir -p $(@D)
@@ -138,6 +138,13 @@ out/empty.so:
 	mkdir -p $(@D) $(OBJ)
 	echo 'int ow_empty_side_module;' > $(OBJ)/empty.c
 	emcc -m64 -sSIDE_MODULE=1 -O2 $(OBJ)/empty.c -o $@
+
+# the REPL's toplevel, bytecode of the host switch
+out/ocaml/repl.byte: runtime/repl.ml
+	mkdir -p $(OBJ)/repl $(@D)
+	cp $< $(OBJ)/repl/
+	cd $(OBJ)/repl
+	ocamlfind ocamlc -package compiler-libs.toplevel -linkpkg -linkall repl.ml -o $(CURDIR)/$@
 
 $(OBJ)/launcher.bc: runtime/launcher.ml
 	mkdir -p $(@D)
@@ -352,7 +359,7 @@ $(CLIBS_DIR)/.built: $(wildcard deps/recipes/*/recipe.sh)
 bundle: out/bundle/base.tar.gz out/bundle/cc.tar.gz
 
 # /opam: the switch's compiler, stdlib and dune libraries
-out/bundle/base.tar.gz: bundle/make.mjs bundle/host.mjs kernel/tar.mjs out/ocaml/ocamlc.byte out/empty.so
+out/bundle/base.tar.gz: bundle/make.mjs bundle/host.mjs kernel/tar.mjs out/ocaml/ocamlc.byte out/ocaml/repl.byte out/empty.so
 	node bundle/make.mjs $@
 
 # the C headers of the page's clang, and the C libraries

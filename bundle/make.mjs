@@ -47,6 +47,7 @@ for (const [name, version] of pkgs) {
   entries.push({ path: d + 'preinstalled', type: 'file', data: '' });
 }
 entries.push({ path: 'opam/lib/stublibs', type: 'dir' });
+entries.push({ path: 'usr/lib/ow/repl', type: 'file', data: stripDebug(fs.readFileSync(path.join(here, '../out/ocaml/repl.byte'))), mode: 0o755 });
 for (const n of ['unixbyt', 'camlstrbyt', 'threads', 'camlruntime_eventsbyt'])
   entries.push({ path: `opam/lib/ow-stublibs/dll${n}.so`, type: 'file', data: empty });
 
