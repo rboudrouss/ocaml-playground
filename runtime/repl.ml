@@ -63,13 +63,39 @@ let report exn =
       Location.report_exception ppf exn;
       fields
 
-let run_phrase quiet id phrase =
+let marker = "ow.phrase."
+
+(* the rewriters of #ppx run once on all the phrases: an attribute ow.phrase.N starts the items of phrase N *)
+let rewrite_all phrases =
+  let items =
+    List.concat
+      (List.mapi
+         (fun i -> function
+           | Parsetree.Ptop_def items ->
+               Ast_helper.(Str.attribute (Attr.mk (Location.mknoloc (marker ^ string_of_int i)) (PStr []))) :: items
+           | Ptop_dir _ -> [])
+         phrases)
+  in
+  let items = Pparse.apply_rewriters_str ~restore:true ~tool_name:"ocaml" items in
+  let of_phrase = Array.make (List.length phrases) [] in
+  let current = ref 0 in
+  List.iter
+    (fun (item : Parsetree.structure_item) ->
+      match item.pstr_desc with
+      | Pstr_attribute { attr_name = { txt; _ }; _ } when String.starts_with ~prefix:marker txt ->
+          let n = String.length marker in
+          current := int_of_string (String.sub txt n (String.length txt - n))
+      | _ -> of_phrase.(!current) <- item :: of_phrase.(!current))
+    items;
+  List.mapi (fun i -> function Parsetree.Ptop_def _ -> Parsetree.Ptop_def (List.rev of_phrase.(i)) | p -> p) phrases
+
+let run_phrase quiet id (phrase, rewritten) =
   let start, stop = match span phrase with Some s -> s | None -> (Lexing.dummy_pos, Lexing.dummy_pos) in
   if not quiet then emit [ ("t", json_string "start"); ("id", int id); ("line", int start.pos_lnum); ("endLine", int stop.pos_lnum) ];
   let snap = Btype.snapshot () in
   let ok, fields =
     try
-      let phrase = Toploop.preprocess_phrase ppf phrase in
+      let phrase = match rewritten with Some p -> p | None -> Toploop.preprocess_phrase ppf phrase in
       (Toploop.execute_phrase (not quiet) ppf phrase, [])
     with exn ->
       Btype.backtrack snap;
@@ -81,22 +107,27 @@ let run_phrase quiet id phrase =
     emit ([ ("t", json_string "result"); ("id", int id); ("ok", bool ok); ("text", json_string text) ] @ fields);
   ok
 
+let failed fields = emit ([ ("t", json_string "result"); ("id", int (-1)); ("ok", "false"); ("text", json_string (take ())) ] @ fields)
+
 let run quiet source =
   let lexbuf = Lexing.from_string source in
   Location.init lexbuf "//toplevel//";
   Location.input_name := "//toplevel//";
   Location.input_lexbuf := Some lexbuf;
   Location.reset ();
-  (match !Toploop.parse_use_file lexbuf with
-   | phrases ->
-       let rec go id = function
-         | [] -> ()
-         | p :: rest -> if run_phrase quiet id p then go (id + 1) rest
-       in
-       go 0 (List.filter (fun p -> span p <> None) phrases)
-   | exception exn ->
-       let fields = report exn in
-       emit ([ ("t", json_string "result"); ("id", int (-1)); ("ok", "false"); ("text", json_string (take ())) ] @ fields));
+  (match List.filter (fun p -> span p <> None) (!Toploop.parse_use_file lexbuf) with
+   | phrases -> (
+       let has_ppx = List.exists (function Parsetree.Ptop_dir { pdir_name = { txt = "ppx"; _ }; _ } -> true | _ -> false) phrases in
+       match if !Clflags.all_ppx = [] || has_ppx then List.map (fun p -> (p, None)) phrases
+             else List.map2 (fun p r -> (p, Some r)) phrases (rewrite_all phrases) with
+       | phrases ->
+           let rec go id = function
+             | [] -> ()
+             | p :: rest -> if run_phrase quiet id p then go (id + 1) rest
+           in
+           go 0 phrases
+       | exception exn -> failed (report exn))
+   | exception exn -> failed (report exn));
   emit [ ("t", json_string "done") ]
 
 let rec serve () =

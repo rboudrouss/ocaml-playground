@@ -155,7 +155,7 @@ $(OBJ)/launcher.bc: runtime/launcher.ml
 # the symbols of the C library, which ocamlrun and chost export to the side modules built in the page
 PIC := $(EMSDK)/upstream/emscripten/cache/sysroot/lib/wasm64-emscripten/pic
 $(OBJ)/libc-symbols: $(OBJ)/ow_posix.o
-	embuilder build --pic --wasm64 libc libdlmalloc libclang_rt.builtins-legacysjlj
+	embuilder --pic --wasm64 build libc libdlmalloc libclang_rt.builtins-legacysjlj
 	$(EMSDK)/upstream/bin/llvm-nm --defined-only --extern-only --format=just-symbols \
 	  $(PIC)/libc.a $(PIC)/libdlmalloc.a $(PIC)/libclang_rt.builtins-legacysjlj.a \
 	  | grep -v ':$$' | sort -u > $@

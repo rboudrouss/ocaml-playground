@@ -7,7 +7,7 @@ import { load, store, usePersisted } from "../lib/persist";
 import { temporary } from "../lib/share";
 import type { Diagnostic } from "../lib/diagnostics";
 import {
-  SCRATCH, SCRATCH_FILE, Session, ensureScratch, packageOf, required, resultOf, starter, writeLibs,
+  SCRATCH, SCRATCH_FILE, Session, ensureScratch, packageOf, required, resultOf, setupCommand, starter, writeLibs,
   type Block, type Message,
 } from "../lib/repl";
 
@@ -163,6 +163,7 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
     });
     if (f) { i.end("error", f.message); return false; }
     const now = (await kernel.packages()).installed;
+    await writeLibs(libsRef.current);
     i.end("ok", `Installed ${missing.map((n) => `${n} ${now[n] ?? ""}`.trim()).join(", ")}`);
     return true;
   };
@@ -183,8 +184,9 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
     const k = wanted.join(" ");
     if (!wanted.length) return "";
     if (!setups.current.has(k)) {
-      const r = await exclusive(() => exec(["dune", "top"], SCRATCH, () => {}));
-      if (r.code !== 0) throw new Error(r.log.trim() || "dune top failed");
+      const command = await setupCommand();
+      const r = await exclusive(() => exec(command, SCRATCH, () => {}));
+      if (r.code !== 0) throw new Error(r.log.trim() || `${command.join(" ")} failed`);
       setups.current.set(k, r.log);
     }
     return setups.current.get(k)!;

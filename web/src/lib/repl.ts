@@ -21,13 +21,19 @@ let area = function
 let areas = List.map area [ Circle 1.; Rect (2., 3.) ]
 `;
 
-const duneFile = (libs: string[]) =>
-  `(library (name scratch_libs) (modules) (libraries ${libs.join(" ")}))\n` +
-  `(executable (name main) (modules main) (libraries scratch_libs))\n`;
+const MODULE = `${SCRATCH}/scratch_libs.ml`;
+
+const fields = (name: string, items: string[]) => (items.length ? ` (${name} ${items.join(" ")})` : "");
+const duneFile = (libs: string[], ppx: string[]) => {
+  const pps = ppx.length ? ` (preprocess (pps ${ppx.join(" ")}))` : "";
+  return `(library (name scratch_libs) (modules scratch_libs)${fields("libraries", libs)}${pps})\n` +
+    `(executable (name main) (modules main) (libraries scratch_libs)${pps})\n`;
+};
 
 export const libsOf = (dune: string) => {
-  const m = /\(name scratch_libs\)\s*\(modules\)\s*\(libraries([^)]*)\)/.exec(dune);
-  return m ? m[1].split(/\s+/).filter(Boolean) : [];
+  const lib = /\(library \(name scratch_libs\)[^\n]*/.exec(dune)?.[0] ?? "";
+  const items = (re: RegExp) => (re.exec(lib)?.[1] ?? "").split(/\s+/).filter(Boolean);
+  return [...items(/\(libraries([^)]*)\)/), ...items(/\(pps([^)]*)\)/)];
 };
 
 // #require "a, b" lines of the file, as the toplevel reads them
@@ -41,18 +47,36 @@ export const packageOf = (lib: string) => {
   return distributed.has(top) ? null : top;
 };
 
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// a ppx rewriter or deriver, which dune applies instead of linking
+async function isPpx(lib: string) {
+  const pkg = packageOf(lib);
+  if (!pkg) return false;
+  const file = `/opam/lib/${pkg}/dune-package`;
+  if (!(await kernel.exists(file))) return false;
+  return new RegExp(`\\(name ${escape(lib)}\\)\\s*\\(kind ppx_`).test(await kernel.read(file));
+}
+
+export async function writeLibs(libs: string[]) {
+  const ppx = await Promise.all(libs.map(isPpx));
+  if (!(await kernel.exists(MODULE))) await kernel.write(MODULE, "");
+  await kernel.write(DUNE, duneFile(libs.filter((_, i) => !ppx[i]), libs.filter((_, i) => ppx[i])));
+}
+
 export async function ensureScratch() {
   if (!(await kernel.exists(SCRATCH_FILE))) {
     await kernel.write(`${SCRATCH}/dune-project`, "(lang dune 3.0)\n");
-    await kernel.write(DUNE, duneFile([]));
     await kernel.write(SCRATCH_FILE, starter);
-  } else if (!(await kernel.exists(DUNE))) {
-    await kernel.write(DUNE, duneFile([]));
   }
-  return { text: await kernel.read(SCRATCH_FILE), libs: libsOf(await kernel.read(DUNE)) };
+  const dune = (await kernel.exists(DUNE)) ? await kernel.read(DUNE) : "";
+  const libs = libsOf(dune);
+  if (!dune.includes("(modules scratch_libs)")) await writeLibs(libs);
+  return { text: await kernel.read(SCRATCH_FILE), libs };
 }
 
-export const writeLibs = (libs: string[]) => kernel.write(DUNE, duneFile(libs));
+// the toplevel directives loading the libraries and setting their ppx
+export const setupCommand = async () =>
+  (await kernel.read(DUNE)).includes("(pps ") ? ["dune", "ocaml", "top-module", "scratch_libs.ml"] : ["dune", "top"];
 
 export type Loc = { line: number; col: number; endLine: number; endCol: number };
 export type Result = { ok: boolean; text: string; interrupted?: boolean; error?: Loc };
