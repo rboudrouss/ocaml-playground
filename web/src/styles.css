@@ -18,6 +18,14 @@
   --error: #f48771;
   --warn: #cca700;
   --shadow: rgba(0, 0, 0, 0.5);
+  --i-folder: #c09553;
+  --i-ml: #e37933;
+  --i-lex: #a074c4;
+  --i-c: #519aba;
+  --i-build: #cbcb41;
+  --i-pkg: #4fb3a9;
+  --i-green: #8dc149;
+  --i-archive: #d4a056;
   color-scheme: dark;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 13px;
@@ -44,6 +52,14 @@
   --error: #c62828;
   --warn: #8a6d00;
   --shadow: rgba(0, 0, 0, 0.2);
+  --i-folder: #a37a2c;
+  --i-ml: #c25a12;
+  --i-lex: #7b4fa0;
+  --i-c: #2d7593;
+  --i-build: #8a8a00;
+  --i-pkg: #1f7f75;
+  --i-green: #4d8a14;
+  --i-archive: #9a6a1a;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -109,6 +125,7 @@ body.dragging iframe, body.dragging .xterm { pointer-events: none; }
 .tree-row.selected { background: var(--selected); }
 .tree-row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .tree-row.active .tree-name { color: var(--strong); }
+.tree-row > svg { flex: none; }
 .tree-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .drop-target { background: color-mix(in srgb, var(--accent) 12%, transparent); outline: 1px dashed var(--accent); outline-offset: -1px; }
 .tree-empty { color: var(--muted); padding: 10px; font-size: 12px; }

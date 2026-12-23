@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Download, File, FilePlus, FolderPlus, Folder, FolderGit, RefreshCw, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, FilePlus, FolderPlus, FolderGit, RefreshCw, Upload } from "lucide-react";
+import { FileIcon } from "./FileIcon";
 import type { Entry } from "../lib/kernel";
 import { ContextMenu, type Menu } from "./ContextMenu";
 
@@ -82,7 +83,7 @@ export function FileTree(p: Props) {
         tabIndex={0}
       >
         {e.dir ? (closed.has(e.path) ? <ChevronRight size={14} /> : <ChevronDown size={14} />) : <span style={{ width: 14 }} />}
-        {e.dir ? <Folder size={14} /> : <File size={14} />}
+        <FileIcon name={e.name} dir={e.dir} open={!closed.has(e.path)} />
         <span className="tree-name">{e.name}</span>
       </div>
       {e.dir && !closed.has(e.path) && e.children && render(e.children, depth + 1)}
