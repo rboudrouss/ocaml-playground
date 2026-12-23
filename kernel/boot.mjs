@@ -87,4 +87,6 @@ export const defaultEnv = {
   TMPDIR: '/tmp',
   OCAML_EMCC_STUBLIBS: '/opam/lib/ow-stublibs:/opam/lib/stublibs:/opam/lib/ocaml/stublibs',
   CAML_LD_LIBRARY_PATH: '/opam/lib/stublibs:/opam/lib/ocaml/stublibs',
+  LWT_ASYNC_METHOD: 'none',
+  OUNIT_RUNNER: 'sequential',
 };
