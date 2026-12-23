@@ -105,10 +105,31 @@ export async function cc(ctx) {
   return code;
 }
 
+const CPP_OPTIONS_WITH_VALUE = new Set(['-I', '-D', '-U', '-include', '-imacros', '-isystem', '-idirafter', '-iquote', '-x', '-MF', '-MT', '-MQ', '-o']);
+
+// cpp [options] [infile [outfile]]
+export async function cpp(ctx) {
+  const options = [];
+  const files = [];
+  const args = ctx.argv.slice(1);
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (CPP_OPTIONS_WITH_VALUE.has(a)) options.push(a, args[++i]);
+    else if (a === '-' || !a.startsWith('-')) files.push(a);
+    else if (!dropped(a)) options.push(a);
+  }
+  const [input = '-', output] = files;
+  const language = options.includes('-x') ? [] : ['-x', 'c'];
+  return run(ctx, [`${LLVM_BIN}/clang`, ...compileFlags, '-E', ...language, ...options, input, ...(output ? ['-o', output] : [])]);
+}
+
 export function installCc(kernel) {
   const p = new JsProgram(cc);
   for (const n of ['cc', 'gcc', 'c99', 'clang']) {
     kernel.register('/bin/' + n, p);
     kernel.register('/usr/bin/' + n, p);
   }
+  const pp = new JsProgram(cpp);
+  kernel.register('/bin/cpp', pp);
+  kernel.register('/usr/bin/cpp', pp);
 }

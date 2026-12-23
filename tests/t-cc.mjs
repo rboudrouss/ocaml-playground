@@ -43,6 +43,8 @@ await step('cd /work/c && cc -O2 -c hello.c && cc hello.o -o hello && ./hello wo
 await step('cd /work/c && cc hello.c -o hello2 -lm && ./hello2', 'hello ?');
 await step('cd /work/c && ocamlc -c stubs.c && ocamlmklib -o mystubs stubs.o && ls dllmystubs.so libmystubs.a');
 await step('cd /work/c && ocamlc -o prog.bc -dllib -lmystubs prog.ml && CAML_LD_LIBRARY_PATH=. ocamlrun prog.bc', '42 hello');
+await step('cd /work/c && printf "#define N 4\\nint a[N];\\n" > t.idl && cpp t.idl', 'int a[4];');
+await step('cd /work/c && echo "#ifdef X\nyes\n#endif" | cpp -DX', 'yes');
 await step('cd /work/d && dune build ./bin/main.exe 2>&1 && dune exec ./bin/main.exe', 'twice 42');
 console.log(failed ? `${failed} failed` : 'all ok');
 process.exit(failed ? 1 : 0);
