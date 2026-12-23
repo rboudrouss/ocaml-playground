@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { kernel } from "../lib/kernel";
+import { clearCaches } from "../lib/update";
 import type { Theme } from "../lib/theme";
 
 const repo = "https://github.com/rboudrouss/ocaml-playground";
@@ -81,6 +82,7 @@ export function AboutPanel({ temporary, theme, setTheme, proxy, setProxy, versio
   const reset = async () => {
     if (!confirm("Delete all your files and installed packages from this browser?")) return;
     await kernel.reset();
+    await clearCaches();
     localStorage.clear();
     location.reload();
   };

@@ -49,6 +49,7 @@ export class KernelClient {
   interrupt = (pid: number) => this.call<boolean>("interrupt", pid);
   kill = (pid: number) => this.call<void>("kill", pid);
   reset = () => this.call<void>("reset");
+  flush = () => this.call<void>("flush");
   files = (dir: string) => this.call<FileEntry[]>("files", dir);
   importFiles = (dir: string, entries: FileEntry[]) => this.call<void>("importFiles", dir, entries);
   freeFolder = (dir: string, name: string, entries: FileEntry[]) => this.call<string>("freeFolder", dir, name, entries);

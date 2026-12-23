@@ -19,7 +19,7 @@ Everything runs client-side in WebAssembly, built with ocaml-emcc. Programs are 
 
 Packages are built from source: dune packages, packages built with `make` or with topkg (ocamlfind, ocamlbuild), and their C stubs. Stubs are loaded by `ocamlrun` with `dlopen` and use its C library. The C libraries gmp, mpfr, zlib, sqlite3 and expat are there (zarith, camlzip, sqlite3…), built by ocaml-emcc's recipes. Packages that need another system library (libffi, openssl…) fail. Bytecode executables of the host switch and those built in the page run as they are, so do C executables built in the page.
 
-The files in `/work` and the installed packages are kept in IndexedDB.
+The files in `/work` and the installed packages are kept in IndexedDB. A service worker keeps the page and each program once used, so later visits download nothing and work offline. It fetches a new version in the background, only the programs that changed among those used, then *New version* reloads with it.
 
 ## REPL
 

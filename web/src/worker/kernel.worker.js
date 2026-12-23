@@ -56,16 +56,20 @@ function sameBytes(a, b) {
   return true;
 }
 
+async function saveWork() {
+  clearTimeout(saveTimer);
+  if (temporary || kept) return;
+  const work = tar(walk('/work', skipBuild));
+  if (savedWork && sameBytes(work, savedWork)) return;
+  savedWork = work;
+  await idbPut('work', await gzip(work));
+  channel.postMessage({ tab, what: 'work' });
+}
+
 function saveWorkSoon() {
   if (temporary || kept) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    const work = tar(walk('/work', skipBuild));
-    if (kept || (savedWork && sameBytes(work, savedWork))) return;
-    savedWork = work;
-    await idbPut('work', await gzip(work));
-    channel.postMessage({ tab, what: 'work' });
-  }, 500);
+  saveTimer = setTimeout(saveWork, 500);
 }
 
 function installedNow() {
@@ -203,6 +207,7 @@ const api = {
   mkdir(path) { FS.mkdirTree(path); saveWorkSoon(); },
   remove(path) { removeTree(path); saveWorkSoon(); },
   rename(a, b) { FS.rename(a, b); saveWorkSoon(); },
+  flush: () => saveWork(),
   async reset() { await idbPut('work', null); await idbPut('opam', null); },
   files: (dir) => filesOf(dir),
   importFiles(dir, entries) {

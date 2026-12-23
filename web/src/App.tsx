@@ -22,6 +22,7 @@ import { saveBlob, saveZip } from "./lib/download";
 import { examples, type Example } from "./lib/examples";
 import { load, store, usePersisted } from "./lib/persist";
 import { systemTheme, type Theme } from "./lib/theme";
+import { update, useUpdate } from "./lib/update";
 
 const fromLsp = (file: string, d: LspDiagnostic): Diagnostic => ({
   file,
@@ -108,7 +109,7 @@ export function App() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [dialog, setDialog] = useState<"share" | "import" | null>(null);
   const [edited, setEdited] = useState(false);
-  const [newVersion, setNewVersion] = useState(false);
+  const newVersion = useUpdate();
   const [mode, setModeState] = useState<Mode>(initialMode);
   const [replShown, setReplShown] = useState(initialMode === "repl");
   const [replRunning, setReplRunning] = useState(false);
@@ -310,18 +311,6 @@ export function App() {
     addEventListener("beforeunload", warn);
     return () => removeEventListener("beforeunload", warn);
   }, [edited]);
-
-  useEffect(() => {
-    if (!import.meta.env.PROD) return;
-    const check = () =>
-      fetch(`${import.meta.env.BASE_URL}version.json`, { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((v) => { if (v?.built && v.built !== __OW_BUILD__.built) setNewVersion(true); })
-        .catch(() => {});
-    const timer = setInterval(check, 15 * 60 * 1000);
-    addEventListener("focus", check);
-    return () => { clearInterval(timer); removeEventListener("focus", check); };
-  }, []);
 
   const save = useCallback(async (path: string) => {
     const f = filesRef.current[path];
@@ -653,7 +642,14 @@ export function App() {
             {lspState === "starting" ? <><Loader2 className="spin" size={12} /> starting ocaml-lsp</> : lspState === "ready" ? "ocaml-lsp" : lspState === "failed" ? "ocaml-lsp failed" : ""}
           </span>
           {newVersion && (
-            <button className="badge" title="Reload to use it" onClick={() => { if (!(temporary && edited) || confirm("Reloading loses this temporary session. Reload?")) { leaving.current = true; location.reload(); } }}>
+            <button className="badge" title="A new version is downloaded: reload to use it" onClick={async () => {
+              if (temporary && edited && !confirm("Reloading loses this temporary session. Reload?")) return;
+              await saveAll();
+              await repl.current?.save();
+              await kernel.flush();
+              leaving.current = true;
+              update();
+            }}>
               New version
             </button>
           )}
