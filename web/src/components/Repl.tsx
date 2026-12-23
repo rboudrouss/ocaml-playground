@@ -61,6 +61,8 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
   const transcript = useRef<Block[]>([]);
   const frame = useRef(0);
   const runningRef = useRef(false);
+  const child = useRef<number | null>(null);
+  const stopped = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const scroller = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
@@ -127,8 +129,13 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
 
   const exec = async (argv: string[], cwd: string, onLog: (log: string) => void) => {
     let log = "";
-    const { finished } = await kernel.exec(argv, (d) => { log += d; onLog(log); }, { cwd });
-    return { code: await finished, log };
+    const { pid, finished } = await kernel.exec(argv, (d) => { log += d; onLog(log); }, { cwd });
+    child.current = pid;
+    try {
+      return { code: await finished, log };
+    } finally {
+      if (child.current === pid) child.current = null;
+    }
   };
 
   const install = async (wanted: string[]) => {
@@ -140,7 +147,11 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
     setLibState((s) => ({ ...s, ...Object.fromEntries(libsOf(missing).map((l) => [l, { state: "installing" as const }])) }));
     const i = info(`Installing ${missing.join(", ")}`);
     let failure: { pkgs: string[]; message: string } | null = null;
+    const wasRunning = runningRef.current;
+    if (!wasRunning) setRunning(true);
+    stopped.current = false;
     await exclusive(async () => {
+      if (stopped.current) return;
       if (p.names.length === 0) {
         i.text("Fetching the list of opam packages");
         const r = await exec(["opam", "update"], "/work", i.log);
@@ -150,17 +161,20 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
       const unknown = missing.filter((n) => !p.names.includes(n));
       if (unknown.length) { failure = { pkgs: unknown, message: `No opam package named ${unknown.join(", ")}` }; return; }
       i.text(`Installing ${missing.join(", ")} and what they need`);
+      if (stopped.current) return;
       const r = await exec(["opam", "install", ...missing], "/work", i.log);
       if (r.code !== 0) failure = { pkgs: missing, message: `Installing ${missing.join(", ")} failed` };
-    });
+    }).finally(() => { if (!wasRunning) setRunning(false); });
     cbs.current.onPackages();
     const f = failure as { pkgs: string[]; message: string } | null;
+    const halted = stopped.current;
     setLibState((s) => {
       const n = { ...s };
       for (const l of libsOf(missing)) delete n[l];
-      if (f) for (const l of libsOf(f.pkgs)) n[l] = { state: "error", message: f.message };
+      if (f && !halted) for (const l of libsOf(f.pkgs)) n[l] = { state: "error", message: f.message };
       return n;
     });
+    if (halted) { i.end("error", `Stopped: ${missing.join(", ")} not installed`); return false; }
     if (f) { i.end("error", f.message); return false; }
     const now = (await kernel.packages()).installed;
     await writeLibs(libsRef.current);
@@ -199,6 +213,10 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
     try {
       setup = await setupFor(wanted);
     } catch (e) {
+      if (stopped.current) {
+        info("Stopped while loading the libraries").end("error");
+        return null;
+      }
       const i = info("Loading the libraries failed");
       i.log(String(e instanceof Error ? e.message : e));
       i.end("error");
@@ -249,6 +267,7 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
   const run = async () => {
     if (runningRef.current) return;
     setRunning(true);
+    stopped.current = false;
     try {
       await save();
       const source = textRef.current;
@@ -295,6 +314,11 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
   };
 
   const stop = () => {
+    stopped.current = true;
+    if (child.current !== null) {
+      kernel.kill(child.current);
+      return;
+    }
     const s = session.current;
     if (!s) return;
     s.interrupt();
