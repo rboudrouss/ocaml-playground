@@ -540,6 +540,41 @@ let snapshot () =
     [ "lib"; "bin"; "share"; "doc"; "etc"; "man" ];
   tbl
 
+let strip_debug file =
+  let ic = open_in_bin file in
+  let n = in_channel_length ic in
+  let tail = if n < 16 then "" else (seek_in ic (n - 16); really_input_string ic 16) in
+  if String.length tail = 16 && String.sub tail 4 9 = "Caml1999X" then (
+    let count = Int32.to_int (String.get_int32_be tail 0) in
+    let table = n - 16 - (8 * count) in
+    seek_in ic (max 0 table);
+    let sections =
+      List.init count (fun _ ->
+          let name = really_input_string ic 4 in
+          (name, input_binary_int ic))
+    in
+    let start = table - List.fold_left (fun a (_, l) -> a + l) 0 sections in
+    if table >= 0 && start >= 0 && List.mem_assoc "DBUG" sections then (
+      seek_in ic 0;
+      let b = Buffer.create n in
+      Buffer.add_string b (really_input_string ic start);
+      let kept =
+        List.filter_map
+          (fun (name, len) ->
+            let data = really_input_string ic len in
+            if name = "DBUG" then None else (Buffer.add_string b data; Some (name, len)))
+          sections
+      in
+      List.iter (fun (name, len) -> Buffer.add_string b name; Buffer.add_int32_be b (Int32.of_int len)) kept;
+      Buffer.add_int32_be b (Int32.of_int (List.length kept));
+      Buffer.add_string b (String.sub tail 4 12);
+      close_in ic;
+      let oc = open_out_gen [ Open_wronly; Open_trunc; Open_binary ] 0o644 file in
+      Buffer.output_buffer oc b;
+      close_out oc)
+    else close_in ic)
+  else close_in ic
+
 let build_and_install versions pkg opam =
   let name = OpamPackage.name_to_string pkg in
   let build_dir = build_root ^/ OpamPackage.to_string pkg in
@@ -605,6 +640,7 @@ let build_and_install versions pkg opam =
   exec "install" (OpamFile.OPAM.install opam);
   let from_commands = Hashtbl.fold (fun f () acc -> if Hashtbl.mem before f then acc else f :: acc) (snapshot ()) [] in
   let installed_files = dot_install name build_dir @ from_commands in
+  List.iter (fun f -> try strip_debug f with Sys_error _ | End_of_file -> ()) installed_files;
   let d = installed_dir ^/ name in
   mkdir_p d;
   write_file (d ^/ "version") (OpamPackage.version_to_string pkg ^ "\n");
