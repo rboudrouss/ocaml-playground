@@ -77,6 +77,7 @@ A link opens a temporary session: its files live in the tab and your saved files
 | | |
 | --- | --- |
 | Browser | Chrome or Edge 137 or later (JSPI, memory64) |
+| Memory | the programs running share half the memory of the device, 4 GB at most |
 | Node | 26 or later, for the tests |
 | Build | an opam switch `ocaml-web` with OCaml 5.5.2, dune 3.25, ocaml-emcc, opam-0install, opam-format and the dependencies of ocaml-lsp-server, emsdk in `~/tools/emsdk`, cmake, ninja and pnpm |
 
