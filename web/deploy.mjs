@@ -13,10 +13,10 @@ const bucket = process.env.BUCKET ?? 'ocaml-wasm';
 const assetsUrl = process.env.ASSETS_URL ?? 'https://ocaml-wasm.rboud.com';
 const run = (cmd, args, env = {}) => execFileSync(cmd, args, { cwd: here, stdio: 'inherit', env: { ...process.env, ...env } });
 
-// REUSE=URL of a deployed version.json: its programs, nothing uploaded
+// REUSE=the version.json of a deployment: its programs, nothing uploaded
 let programs;
 if (process.env.REUSE) {
-  programs = (await (await fetch(process.env.REUSE, { cache: 'no-store' })).json()).programs;
+  programs = JSON.parse(readFileSync(process.env.REUSE, 'utf8')).programs;
   if (!programs?.assets) throw new Error(`no programs in ${process.env.REUSE}`);
 } else {
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
