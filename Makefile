@@ -418,13 +418,7 @@ e2e: all web/node_modules/.modules.yaml
 	    sleep 1
 	  done
 	fi
-	failed=0
-	for t in web/e2e/*.mjs; do
-	  echo "== $$t"
-	  node $$t $$url | tee $(BUILD)/e2e.log
-	  if grep -q FAILED $(BUILD)/e2e.log; then failed=1; fi
-	done
-	exit $$failed
+	web/e2e/run.sh $$url
 
 ## Cleaning ##################################################################
 
