@@ -76,6 +76,12 @@ try {
   await waitResults('"{ \\"a\\": [ 1, 2 ] }"');
   step("Shift+Enter evaluates the line");
 
+  await setText('#require "ppx_deriving.show"\ntype t = A of int [@@deriving show]\nlet s = show (A 42)\n');
+  await page.keyboard.press("Control+Enter");
+  await waitResults("Installed ppx_deriving", 1200000);
+  await waitInline('val s : Ppx_deriving_runtime.string = "(A 42)"', 300000);
+  step("a ppx deriver applies to the file");
+
   await page.click(".topbar button:has-text('Share')");
   await page.waitForFunction(() => /[?&]repl/.test(document.querySelector(".share-url textarea")?.value ?? ""), null, { timeout: 30000 });
   const link = await page.$eval(".share-url textarea", (t) => t.value);
