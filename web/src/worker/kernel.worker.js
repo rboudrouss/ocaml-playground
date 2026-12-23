@@ -195,6 +195,7 @@ const api = {
     const bundles = await Promise.all(['base', 'cc'].map(async (b) => new Uint8Array(await (await fetch(asset(`bundle/${b}.tar.gz`))).arrayBuffer())));
     k = await boot({ load, bundles });
     FS = k.rootFS;
+    k.memoryLimit = Math.min(4, (navigator.deviceMemory ?? 8) / 2) * 2 ** 30;
     k.onExit = (p) => { if (p.parent && live.has(p.parent.pid)) commandDone(); };
     baseInstalled = new Set(ls('/opam/.ow/installed'));
     env = { ...defaultEnv, OW_PROXY: proxy || '', TERM: 'xterm-256color' };

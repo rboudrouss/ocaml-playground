@@ -38,6 +38,8 @@ class Proc {
     this.children = new Set();
     this.status = null;
     this.module = null;
+    this.memory = null;
+    this.overLimit = false;
     this.FS = null;
     this.waiters = new Set();
     this.handled = new Set();
@@ -287,6 +289,13 @@ export class Kernel {
     this.ocamlrun = ocamlrun;
     this.generation = 0;
     this.wakeups = new Set();
+    this.memoryLimit = Infinity;
+  }
+
+  heapTotal() {
+    let n = 0;
+    for (const p of this.procs.values()) if (p.status === null && p.memory) n += p.memory.buffer.byteLength;
+    return n;
   }
 
   changed() {
@@ -442,7 +451,18 @@ export class EmscriptenProgram {
       noInitialRun: true,
       thisProgram: proc.argv[0],
       instantiateWasm(imports, receive) {
-        WebAssembly.instantiate(wasmModule, imports).then((inst) => receive(inst, wasmModule));
+        const resize = imports.env.emscripten_resize_heap;
+        imports.env.emscripten_resize_heap = (size) => {
+          const k = proc.kernel;
+          if (k.heapTotal() - proc.memory.buffer.byteLength + Number(size) <= k.memoryLimit) return resize(size);
+          if (!proc.overLimit) stderr(`ocaml-web: out of memory, the programs running may use ${Math.round(k.memoryLimit / 2 ** 20)} MB in all`);
+          proc.overLimit = true;
+          return false;
+        };
+        WebAssembly.instantiate(wasmModule, imports).then((inst) => {
+          proc.memory = inst.exports.memory;
+          receive(inst, wasmModule);
+        });
         return {};
       },
       quit: (status, toThrow) => { throw toThrow; },

@@ -13,8 +13,9 @@ const check = (name, ok, detail = '') => {
 writeTree(k.rootFS, '/work/flow', {
   'lines.ml': 'let () = for _ = 1 to 300_000 do print_endline "hello world" done\n',
   'spam.ml': 'let () = while true do print_endline "spam" done\n',
+  'big.ml': 'let big = Array.make 200_000_000 0.\nlet () = print_float big.(0)\n',
 });
-const c = await run(k, ['sh', '-c', 'for p in lines spam; do ocamlc $p.ml -o $p.byte || exit 1; done'], { cwd: '/work/flow' });
+const c = await run(k, ['sh', '-c', 'for p in lines spam big; do ocamlc $p.ml -o $p.byte || exit 1; done'], { cwd: '/work/flow' });
 check('ocamlc', c.code === 0, c.err);
 
 const t0 = Date.now();
@@ -39,4 +40,9 @@ await sleep(500);
 spam.signal(2);
 const code = await Promise.race([spam.done, sleep(10000).then(() => 'timeout')]);
 check('a signal ends a held program', code === -2, String(code));
+
+k.memoryLimit = k.heapTotal() + (256 << 20);
+const big = await run(k, ['./big.byte'], { cwd: '/work/flow' });
+check('the programs together get no more memory than the limit', big.code === 2 && big.err.includes('Out_of_memory') && big.err.includes('out of memory'), JSON.stringify(big));
+k.memoryLimit = Infinity;
 process.exit(failed);
