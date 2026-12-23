@@ -1,0 +1,11 @@
+--- a/src/dune_rules/ppx_driver.ml
++++ b/src/dune_rules/ppx_driver.ml
+@@ -175,7 +175,7 @@
+ let for_ = Compilation_mode.Ocaml
+ 
+ let build_ppx_driver =
+-  let flags = Ocaml_flags.of_list [ "-g"; "-w"; "-24" ] in
++  let flags = Ocaml_flags.of_list [ "-w"; "-24" ] in
+   fun sctx ~scope ~target ~pps ~pp_names ->
+     let* driver_and_libs =
+       let ( let& ) t f = Resolve.Memo.bind t ~f in
