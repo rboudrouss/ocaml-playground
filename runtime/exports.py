@@ -17,11 +17,10 @@ def ocamlrun(exports_json, symbols, wrapped):
     wrapped = set(wrapped.split())
     exports = json.load(open(exports_json))
     have = set(exports)
-    exports += ["_" + n for n in libc(symbols, {"dlopen", "dlerror"})
-                if "_" + n not in have and n.lstrip("_") not in wrapped]
+    exports += ["_" + n for n in libc(symbols, {"dlopen", "dlerror"}) if "_" + n not in have]
     names = [n for n in exports if n.lstrip("_") not in wrapped]
     names += ["___wrap_" + n.lstrip("_") for n in exports if n.lstrip("_") in wrapped]
-    return names
+    return list(dict.fromkeys(names))
 
 
 def chost(symbols, wrapped):
