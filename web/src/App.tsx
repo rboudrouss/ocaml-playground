@@ -40,6 +40,8 @@ type Open = { text: string; saved: string };
 type Ui = { tabs: string[]; active: string | null };
 type Mode = "repl" | "project";
 
+const OUTPUT_MAX = 1_000_000;
+const appendOutput = (o: string, d: string) => (o.length + d.length > OUTPUT_MAX ? (o + d).slice(-OUTPUT_MAX) : o + d);
 const proxyKey = "ocaml-web-proxy";
 const originsKey = "ocaml-web-origins";
 const keptKey = "ocaml-web-kept";
@@ -162,10 +164,10 @@ export function App() {
   const runLogged = useCallback(async (argv: string[], cwd: string) => {
     setBusy(true);
     setBottom("output");
-    setOutput((o) => o + `$ ${argv.join(" ")}\n`);
+    setOutput((o) => appendOutput(o, `$ ${argv.join(" ")}\n`));
     let text = "";
     try {
-      const { finished } = await kernel.exec(argv, (d) => { text += d; setOutput((o) => o + d); }, { cwd });
+      const { finished } = await kernel.exec(argv, (d) => { text += d; setOutput((o) => appendOutput(o, d)); }, { cwd });
       const code = await finished;
       setOutput((o) => o + (code === 0 ? "" : `[exit ${code}]\n`));
       return { code, text };
