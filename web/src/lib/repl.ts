@@ -48,13 +48,28 @@ export const packageOf = (lib: string) => {
 };
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// the library_kind of a findlib package in a META file
+const metaKind = (meta: string, path: string[]) => {
+  const stack: string[] = [];
+  for (const line of meta.split("\n")) {
+    const open = /^\s*package\s+"([^"]+)"\s*\(/.exec(line);
+    if (open) stack.push(open[1]);
+    else if (/^\s*\)/.test(line)) stack.pop();
+    else if (stack.join(".") === path.join(".")) {
+      const m = /^\s*library_kind\s*=\s*"([^"]*)"/.exec(line);
+      if (m) return m[1];
+    }
+  }
+  return "";
+};
 // a ppx rewriter or deriver, which dune applies instead of linking
 async function isPpx(lib: string) {
   const pkg = packageOf(lib);
   if (!pkg) return false;
-  const file = `/opam/lib/${pkg}/dune-package`;
-  if (!(await kernel.exists(file))) return false;
-  return new RegExp(`\\(name ${escape(lib)}\\)\\s*\\(kind ppx_`).test(await kernel.read(file));
+  const dir = `/opam/lib/${pkg}`;
+  const read = async (f: string) => ((await kernel.exists(`${dir}/${f}`)) ? kernel.read(`${dir}/${f}`) : "");
+  if (new RegExp(`\\(name ${escape(lib)}\\)\\s*\\(kind ppx_`).test(await read("dune-package"))) return true;
+  return metaKind(await read("META"), lib.split(".").slice(1)).startsWith("ppx_");
 }
 
 export async function writeLibs(libs: string[]) {
