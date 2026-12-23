@@ -58,23 +58,26 @@ export class KernelClient {
   template = () => this.call<void>("template");
   keep = () => this.call<[string, string][]>("keep");
 
-  // runs argv; onOut receives its output; resolves to the exit code
-  async exec(argv: string[], onOut: (data: string, fd: number) => void, opts: { cwd?: string; extraEnv?: Record<string, string> } = {}) {
+  private ack(pid: number, n: number) {
+    this.worker.postMessage({ method: "ack", args: [pid, n] });
+  }
+
+  // runs argv; onOut receives its output, the program waits while too much of it is not handled; resolves to the exit code
+  async exec(argv: string[], onOut: (data: string, fd: number) => void | Promise<void>, opts: { cwd?: string; extraEnv?: Record<string, string> } = {}) {
     let pid = -1;
     const early: any[] = [];
     let done: (code: number) => void = () => {};
     const finished = new Promise<number>((r) => (done = r));
-    const off = this.on((m) => {
-      if (pid < 0) { early.push(m); return; }
-      if (m.pid !== pid) return;
-      if (m.t === "out") onOut(m.data, m.fd);
+    const handle = (m: any) => {
+      if (m.t === "out") Promise.resolve(onOut(m.data, m.fd)).finally(() => this.ack(m.pid, m.n));
       if (m.t === "exit") { off(); done(m.code); }
+    };
+    const off = this.on((m) => {
+      if (pid < 0) early.push(m);
+      else if (m.pid === pid) handle(m);
     });
     pid = await this.call<number>("spawn", argv, opts);
-    for (const m of early) if (m.pid === pid) {
-      if (m.t === "out") onOut(m.data, m.fd);
-      if (m.t === "exit") { off(); done(m.code); }
-    }
+    for (const m of early) if (m.pid === pid) handle(m);
     return { pid, finished };
   }
 }

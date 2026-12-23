@@ -82,12 +82,13 @@ export const Terminal = forwardRef<TerminalHandle, { visible: boolean; theme: Th
     const start = async () => {
       if (disposed) return;
       const { pid: p, finished } = await kernel.exec(["sh", "-i", "+m"], (data) => {
-        term.write(data);
+        const written = new Promise<void>((r) => term.write(data, r));
         const nl = data.lastIndexOf("\n");
-        prompt = nl >= 0 ? data.slice(nl + 1) : prompt + data;
+        prompt = (nl >= 0 ? data.slice(nl + 1) : prompt + data).slice(-200);
         row = 0;
         const k = kindOf(prompt);
         if (k && k !== kind) { kind = k; h = histories[kind].length; }
+        return written;
       }, { cwd: "/work", extraEnv: { PS1: "$ " } });
       pid = p;
       finished.then(() => { term.write("\r\n[shell exited, restarting]\r\n"); start(); });

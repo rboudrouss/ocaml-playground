@@ -5,6 +5,7 @@ export const E = {
   EPIPE: 64, ESPIPE: 70, ESRCH: 71, EACCES: 2, EISDIR: 31,
 };
 export const POLLIN = 1, POLLOUT = 4, POLLHUP = 16;
+const PIPE_WINDOW = 1 << 20;
 const O_CREAT = 64, O_EXCL = 128, O_TRUNC = 512;
 
 const encoder = new TextEncoder();
@@ -23,6 +24,7 @@ export class End {
   write(bytes) { throw E.EBADF; }
   readBlocks() { return false; }
   pollMask() { return 0; }
+  congested() { return false; }
 }
 
 class ByteQueue {
@@ -91,11 +93,12 @@ export class PipeWriteEnd extends End {
     return bytes.length;
   }
   pollMask() { return POLLOUT; }
+  congested() { return this.pipe.readers > 0 && this.pipe.size >= PIPE_WINDOW; }
 }
 
-// output to a callback (a terminal, a log)
+// output to a callback (a terminal, a log); congested: the callback lags behind
 export class SinkEnd extends End {
-  constructor(onData) { super(); this.onData = onData; }
+  constructor(onData, congested = () => false) { super(); this.onData = onData; this.congested = congested; }
   canWrite() { return true; }
   write(bytes) { this.onData(bytes.slice()); return bytes.length; }
   pollMask() { return POLLOUT; }

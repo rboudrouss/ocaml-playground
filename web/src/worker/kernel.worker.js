@@ -14,6 +14,7 @@ let temporary = false;
 let kept = false;
 let savedWork = null;
 const live = new Map();
+const OUTPUT_WINDOW = 1 << 20;
 const tab = Math.random().toString(36).slice(2);
 const channel = new BroadcastChannel('ocaml-web');
 channel.onmessage = (e) => { if (!temporary && e.data.tab !== tab) post({ t: 'stale', what: e.data.what }); };
@@ -266,19 +267,29 @@ const api = {
     const input = new SourceEnd(k);
     input.onDrained = commandDone;
     let pid = -1;
-    const early = [];
+    const flow = { unacked: 0, queued: [], timer: null };
+    const flush = () => {
+      clearTimeout(flow.timer);
+      flow.timer = null;
+      for (const m of flow.queued.splice(0)) post({ ...m, pid });
+    };
     const sink = (fd) => {
       const dec = new TextDecoder();
       return new SinkEnd((b) => {
-        const m = { t: 'out', pid, fd, data: dec.decode(b, { stream: true }) };
-        if (pid < 0) early.push(m); else post(m);
-      });
+        const data = dec.decode(b, { stream: true });
+        flow.unacked += b.length;
+        const last = flow.queued[flow.queued.length - 1];
+        if (last && last.fd === fd) { last.data += data; last.n += b.length; }
+        else flow.queued.push({ t: 'out', fd, data, n: b.length });
+        if (pid >= 0 && !flow.timer) flow.timer = setTimeout(flush, 0);
+      }, () => live.has(pid) && flow.unacked >= OUTPUT_WINDOW);
     };
     const proc = await k.run(argv, { cwd, env: { ...env, ...extraEnv }, stdin: input, stdout: sink(1), stderr: sink(2) });
     pid = proc.pid;
-    for (const m of early) post({ ...m, pid });
-    live.set(pid, { proc, input });
+    flush();
+    live.set(pid, { proc, input, flow });
     proc.done.then(async (code) => {
+      flush();
       live.delete(pid);
       post({ t: 'exit', pid, code });
       saveWorkSoon();
@@ -287,6 +298,13 @@ const api = {
     return pid;
   },
   stdin(pid, data) { live.get(pid)?.input.push(data); },
+  ack(pid, n) {
+    const flow = live.get(pid)?.flow;
+    if (!flow) return;
+    const was = flow.unacked >= OUTPUT_WINDOW;
+    flow.unacked -= n;
+    if (was && flow.unacked < OUTPUT_WINDOW) k.changed();
+  },
   eof(pid) {
     const l = live.get(pid);
     if (l && foreground(l.proc) !== l.proc) l.input.eof();
@@ -318,6 +336,7 @@ const api = {
 
 self.onmessage = async (e) => {
   const { id, method, args } = e.data;
+  if (id === undefined) { api[method](...args); return; }
   try {
     const value = await api[method](...args);
     post({ t: 'ret', id, value });

@@ -241,12 +241,18 @@ class Proc {
     return sig;
   }
 
+  congested() {
+    const s = this.FS && this.FS.streams;
+    return !!s && (!!s[1]?.owEnd?.congested() || !!s[2]?.owEnd?.congested());
+  }
+
   shouldYield() {
-    return this.pendingSignal !== 0 || performance.now() - this.lastYield >= YIELD_MS;
+    return this.pendingSignal !== 0 || performance.now() - this.lastYield >= YIELD_MS || this.congested();
   }
 
   async yield() {
     await this.kernel.waitChange(this, 0);
+    while (this.status === null && this.pendingSignal === 0 && this.congested()) await this.kernel.waitChange(this, 100);
     this.lastYield = performance.now();
   }
 
