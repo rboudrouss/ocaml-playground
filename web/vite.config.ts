@@ -36,7 +36,7 @@ function versionFile(): Plugin {
   return {
     name: "version-file",
     generateBundle() {
-      this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ commit: build.commit, built: build.built }) });
+      this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ commit: build.commit, built: build.built, programs: JSON.parse(process.env.OW_PROGRAMS ?? "null") }) });
     },
   };
 }
