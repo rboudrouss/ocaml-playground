@@ -1,0 +1,51 @@
+mirage-crypto knows wasm: 64-bit C code, the monotonic clock as cycle counter,
+getentropy for the OS entropy (crypto.getRandomValues)
+
+--- a/rng/unix/mc_getrandom_stubs.c
++++ b/rng/unix/mc_getrandom_stubs.c
+@@ -40,7 +40,7 @@
+     off += (size_t)r;
+   }
+ }
+-#elif (defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__DragonFly__)  || defined(__OpenBSD__) || defined(__APPLE__)) || defined(__NetBSD__)
++#elif (defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__DragonFly__)  || defined(__OpenBSD__) || defined(__APPLE__)) || defined(__NetBSD__) || defined(__EMSCRIPTEN__)
+ // on BSD and macOS, loop (in pieces of 256) getentropy
+ #if defined(__APPLE__)
+ // on macOS, getentropy is defined in sys/random.h (on BSD in unistd.h)
+--- a/src/native/entropy_cpu_stubs.c
++++ b/src/native/entropy_cpu_stubs.c
+@@ -178,6 +178,10 @@
+ }
+ #endif
+ 
++#if defined (__wasm__)
++#include <time.h>
++#endif
++
+ CAMLprim value mc_cycle_counter (value __unused(unit)) {
+ #if defined (__i386__) || defined (__x86_64__) || defined (_MSC_VER)
+   return Val_long (__rdtsc ());
+@@ -193,6 +197,10 @@
+   return Val_long (get_count());
+ #elif defined(__loongarch_lp64)
+   return Val_long (get_count());
++#elif defined (__wasm__)
++  struct timespec ts;
++  clock_gettime (CLOCK_MONOTONIC, &ts);
++  return Val_long ((intnat) ts.tv_sec * 1000000000 + ts.tv_nsec);
+ #else
+ #error ("No known cycle-counting instruction.")
+ #endif
+--- a/src/native/mirage_crypto.h
++++ b/src/native/mirage_crypto.h
+@@ -54,6 +54,10 @@
+ #define ARCH_64BIT
+ #elif defined (__i386__) || defined (__arm__) || (32 == __riscv_xlen) || (defined (__mips__) && _MIPS_SIM==_ABIO32) || defined (__ppc__) || (1 == _WIN32)
+ #define ARCH_32BIT
++#elif defined (__wasm64__)
++#define ARCH_64BIT
++#elif defined (__wasm32__)
++#define ARCH_32BIT
+ #else
+ #error "unsupported platform"
+ #endif

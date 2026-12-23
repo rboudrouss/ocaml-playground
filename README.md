@@ -91,7 +91,7 @@ make site  # the static site in web/dist
 
 The Makefile lists its targets and variables (`SWITCH`, `EMSDK`, `BUILD`, `JOBS`…), which an unversioned `config.mk` may set. LLVM is by far the longest build and needs the most disk.
 
-`deps/` holds the changes to the projects built for the kernel (OCaml, the interpreter of ocaml-emcc's runtime, dune, ocaml-lsp-server, GNU make, findutils, dash), as patches applied to their release archives. They are programs, not libraries of an OCaml program, so ocaml-emcc's recipes do not apply. The C libraries are built by ocaml-emcc's recipes, refined in `deps/recipes`.
+`deps/` holds the changes to the projects built for the kernel (OCaml, the interpreter of ocaml-emcc's runtime, dune, ocaml-lsp-server, GNU make, findutils, dash), as patches applied to their release archives. They are programs, not libraries of an OCaml program, so ocaml-emcc's recipes do not apply. The C libraries are built by ocaml-emcc's recipes, refined in `deps/recipes`. `deps/packages/NAME.VERSION/` holds patches the page's opam applies to an opam package before building it.
 
 ## Deploying
 

@@ -360,7 +360,7 @@ $(CLIBS_DIR)/.built: $(wildcard deps/recipes/*/recipe.sh)
 bundle: out/bundle/base.tar.gz out/bundle/cc.tar.gz
 
 # /opam: the switch's compiler, stdlib and dune libraries
-out/bundle/base.tar.gz: bundle/make.mjs bundle/host.mjs kernel/tar.mjs out/ocaml/ocamlc.byte out/ocaml/repl.byte out/empty.so
+out/bundle/base.tar.gz: bundle/make.mjs bundle/host.mjs kernel/tar.mjs out/ocaml/ocamlc.byte out/ocaml/repl.byte out/empty.so $(wildcard deps/packages/*/*.patch)
 	node bundle/make.mjs $@
 
 # the C headers of the page's clang, and the C libraries

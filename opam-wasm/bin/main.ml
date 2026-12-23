@@ -12,6 +12,8 @@ let packages_dir = prefix ^/ "repo" ^/ "packages"
 let installed_dir = state ^/ "installed"
 let cache_dir = state ^/ "cache"
 let build_root = state ^/ "build"
+(* the changes a package needs to build for the page (deps/packages) *)
+let local_patches = "/usr/lib/ow/patches"
 let index_url = getenv "OW_OPAM_INDEX" ~default:"https://opam.ocaml.org/index.tar.gz"
 let cache_url = getenv "OW_OPAM_CACHE" ~default:"https://opam.ocaml.org/cache"
 let jobs = getenv "OW_JOBS" ~default:"1"
@@ -572,6 +574,14 @@ let build_and_install versions pkg opam =
         | Ok _ -> ()
         | Error e -> fail "%s: patch %s: %s" name (OpamFilename.Base.to_string base) (Printexc.to_string e)))
     (OpamFile.OPAM.patches opam);
+  let local = local_patches ^/ OpamPackage.to_string pkg in
+  List.iter
+    (fun f ->
+      if Filename.check_suffix f ".patch" then
+        match OpamFilename.patch ~allow_unclean:true (`Patch_file (OpamFilename.of_string (local ^/ f))) (OpamFilename.Dir.of_string build_dir) with
+        | Ok _ -> ()
+        | Error e -> fail "%s: patch %s: %s" name f (Printexc.to_string e))
+    (ls local);
   List.iter
     (fun base -> OpamFilter.expand_interpolations_in_file env (OpamFilename.of_string (build_dir ^/ OpamFilename.Base.to_string base)))
     (OpamFile.OPAM.substs opam);

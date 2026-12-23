@@ -36,6 +36,7 @@ license of the files they change, not under the MIT license above:
 - deps/make/patches/: GNU make, GNU GPL 3 or later
 - deps/findutils/patches/: GNU findutils, GNU GPL 3 or later
 - deps/dash/patches/: dash, BSD 3-clause
+- deps/packages/mirage-crypto.2.4.1/: mirage-crypto, ISC
 
 The programs and images that the Makefile builds (out/) contain these projects
 and others (LLVM, GNU sed, gawk, coreutils, grep and diffutils, emscripten's
