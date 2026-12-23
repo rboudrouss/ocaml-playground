@@ -5,7 +5,6 @@ import { idbGet, idbPut } from './idb.js';
 import { template } from './template.js';
 
 const base = import.meta.env.BASE_URL;
-const dec = new TextDecoder();
 let k;
 let FS;
 let env;
@@ -261,10 +260,18 @@ const api = {
   async spawn(argv, { cwd = '/work', extraEnv = {} } = {}) {
     const input = new SourceEnd(k);
     input.onDrained = commandDone;
-    const sink = (fd) => new SinkEnd((b) => post({ t: 'out', pid, fd, data: dec.decode(b, { stream: true }) }));
     let pid = -1;
+    const early = [];
+    const sink = (fd) => {
+      const dec = new TextDecoder();
+      return new SinkEnd((b) => {
+        const m = { t: 'out', pid, fd, data: dec.decode(b, { stream: true }) };
+        if (pid < 0) early.push(m); else post(m);
+      });
+    };
     const proc = await k.run(argv, { cwd, env: { ...env, ...extraEnv }, stdin: input, stdout: sink(1), stderr: sink(2) });
     pid = proc.pid;
+    for (const m of early) post({ ...m, pid });
     live.set(pid, { proc, input });
     proc.done.then(async (code) => {
       live.delete(pid);
