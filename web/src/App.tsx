@@ -314,14 +314,40 @@ export function App() {
     return () => removeEventListener("beforeunload", warn);
   }, [edited]);
 
-  const save = useCallback(async (path: string) => {
+  const recheck = useCallback(async (paths: string[]) => {
+    const roots = new Set<string>();
+    for (const p of paths) {
+      let d = parent(p);
+      while (d.startsWith("/work/") && !(await kernel.exists(`${d}/dune-project`))) d = parent(d);
+      if (d.startsWith("/work/")) roots.add(d);
+    }
+    if (!roots.size) return;
+    await exclusive(async () => {
+      for (const root of roots) await (await kernel.exec(["dune", "build", "@check"], () => {}, { cwd: root })).finished;
+    });
+    for (const p of Object.keys(filesRef.current)) lsp.refresh(p);
+  }, [exclusive]);
+
+  const save = useCallback(async (path: string, configChanged?: (paths: string[]) => Promise<void>) => {
     const f = filesRef.current[path];
     if (!f || f.text === f.saved) return;
     await kernel.write(path, f.text);
     setEdited(true);
     setFiles((fs) => ({ ...fs, [path]: { ...fs[path], saved: f.text } }));
+    if (configChanged && /\/(dune|dune-project|dune-workspace|[^/]+\.opam)$/.test(path)) void configChanged([path]);
   }, []);
   const saveAll = useCallback(async () => { for (const p of Object.keys(filesRef.current)) await save(p); }, [save]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const off = kernel.on((m) => {
+      if (m.t !== "packages" || !settled.current) return;
+      setPkgVersion((v) => v + 1);
+      clearTimeout(timer);
+      timer = setTimeout(() => void recheck(Object.keys(filesRef.current)), 500);
+    });
+    return () => { off(); clearTimeout(timer); };
+  }, [recheck]);
 
   const allPaths = useMemo(() => new Set(flatten(tree).map((e) => e.path)), [tree]);
   const projectOf = useCallback((path: string | null) => {
@@ -341,8 +367,10 @@ export function App() {
 
   const build = useCallback(async () => {
     await saveAll();
+    while (busyRef.current) await new Promise((r) => setTimeout(r, 100));
     const root = projectRoot(active);
     const { code, text } = await runLogged(["dune", "build"], root);
+    for (const p of Object.keys(filesRef.current)) lsp.refresh(p);
     const ds = parseDiagnostics(text, root);
     setDiagnostics(ds);
     if (code === 0) setOutput((o) => o + "Build succeeded.\n");
@@ -710,7 +738,7 @@ export function App() {
           {active && current ? (
             <Editor key={active} path={active} text={current.text} diagnostics={fileDiags} dark={theme === "dark"}
               onChange={(text) => setFiles((fs) => ({ ...fs, [active]: { ...fs[active], text } }))}
-              onSave={() => save(active)}
+              onSave={() => save(active, recheck)}
               extraKeys={[
                 { key: "Mod-b", run: () => { build(); return true; } },
                 { key: "Mod-Enter", run: () => { run(); return true; } },

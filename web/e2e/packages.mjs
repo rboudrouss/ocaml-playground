@@ -18,11 +18,18 @@ const typeTerm = async (s) => { await page.click(".terminal"); await page.keyboa
 try {
   await page.goto(new URL("?project", url).href);
   await page.waitForSelector(".app", { timeout: 300000 });
+  await typeTerm("cd /work/hello && printf '(executable (name main) (libraries fmt cmdliner))\\n' > bin/dune");
+  await typeTerm(`echo 'let () = exit (Cmdliner.Cmd.eval (Cmdliner.Cmd.v (Cmdliner.Cmd.info "m") Cmdliner.Term.(const (fun () -> Fmt.pr "%a@." Fmt.(list ~sep:(any "+") int) [1; 2; 3]) $ const ())))' > bin/main.ml`);
+  await typeTerm("dune build 2>/dev/null; echo BUI\"\"LT");
+  await waitTerm("BUILT", 300000);
+  await page.click(".tree-row:has-text('main.ml')");
+  await page.waitForSelector(".cm-lintRange-error", { timeout: 120000 });
+  step("the missing libraries are reported");
   await typeTerm("opam update > /dev/null && opam install fmt cmdliner 2>&1 | grep -c installed | sed 's/^/INSTALLED=/'");
   await page.waitForFunction(() => /INSTALLED=\d/.test(document.querySelector(".xterm-rows")?.textContent ?? ""), null, { timeout: 900000 });
   step("installed: " + (await term()).match(/INSTALLED=\d+/)[0]);
-  await typeTerm("cd /work/hello && printf '(executable (name main) (libraries fmt cmdliner))\\n' > bin/dune");
-  await typeTerm(`echo 'let () = exit (Cmdliner.Cmd.eval (Cmdliner.Cmd.v (Cmdliner.Cmd.info "m") Cmdliner.Term.(const (fun () -> Fmt.pr "%a@." Fmt.(list ~sep:(any "+") int) [1; 2; 3]) $ const ())))' > bin/main.ml`);
+  await page.waitForFunction(() => !document.querySelector(".cm-lintRange-error"), null, { timeout: 300000 });
+  step("the error goes once they are installed");
   await typeTerm("dune build 2>&1 && ./_build/default/bin/main.exe");
   await waitTerm("1+2+3", 300000);
   step("fmt and cmdliner used");

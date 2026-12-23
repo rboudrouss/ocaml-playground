@@ -80,11 +80,23 @@ function installedNow() {
   }).join(' ');
 }
 
+const opamRunning = () => [...k.procs.values()].some((p) => p.status === null && p.argv[0] === 'opam');
+
+let packagesChanged = false;
 async function saveOpamIfChanged() {
-  if (temporary) return;
   const stamp = installedNow();
-  if (stamp === installedStamp) return;
-  installedStamp = stamp;
+  if (stamp !== installedStamp) {
+    installedStamp = stamp;
+    packagesChanged = true;
+    if (!temporary) await saveOpam();
+  }
+  if (packagesChanged && !opamRunning()) {
+    packagesChanged = false;
+    post({ t: 'packages' });
+  }
+}
+
+async function saveOpam() {
   const entries = [];
   for (const n of ls('/opam/.ow/installed')) {
     if (baseInstalled.has(n)) continue;
