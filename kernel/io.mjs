@@ -25,27 +25,40 @@ export class End {
   pollMask() { return 0; }
 }
 
-export class Pipe {
-  constructor(kernel) {
-    this.kernel = kernel;
+class ByteQueue {
+  constructor() {
     this.chunks = [];
+    this.head = 0;
     this.size = 0;
-    this.readers = 0;
-    this.writers = 0;
+  }
+  push(bytes) {
+    this.chunks.push(bytes);
+    this.size += bytes.length;
   }
   take(len) {
     const out = new Uint8Array(Math.min(len, this.size));
     let n = 0;
     while (n < out.length) {
-      const c = this.chunks[0];
+      const c = this.chunks[this.head];
       const k = Math.min(c.length, out.length - n);
       out.set(c.subarray(0, k), n);
       n += k;
-      if (k === c.length) this.chunks.shift();
-      else this.chunks[0] = c.subarray(k);
+      if (k === c.length) this.chunks[this.head++] = null;
+      else this.chunks[this.head] = c.subarray(k);
     }
+    if (this.head === this.chunks.length) { this.chunks = []; this.head = 0; }
+    else if (this.head >= 1024 && this.head * 2 >= this.chunks.length) { this.chunks = this.chunks.slice(this.head); this.head = 0; }
     this.size -= n;
     return out;
+  }
+}
+
+export class Pipe extends ByteQueue {
+  constructor(kernel) {
+    super();
+    this.kernel = kernel;
+    this.readers = 0;
+    this.writers = 0;
   }
 }
 
@@ -72,8 +85,7 @@ export class PipeWriteEnd extends End {
   write(bytes) {
     if (this.pipe.readers === 0) throw E.EPIPE;
     if (bytes.length) {
-      this.pipe.chunks.push(bytes.slice());
-      this.pipe.size += bytes.length;
+      this.pipe.push(bytes.slice());
       this.pipe.kernel.changed();
     }
     return bytes.length;
@@ -94,15 +106,14 @@ export class SourceEnd extends End {
   constructor(kernel, data) {
     super();
     this.kernel = kernel;
-    this.chunks = [];
-    this.size = 0;
+    this.queue = new ByteQueue();
     this.closed = false;
     this.eofs = 0;
     if (data !== undefined) { this.push(data); this.close(); }
   }
   push(data) {
     const b = typeof data === 'string' ? encoder.encode(data) : data;
-    if (b.length) { this.chunks.push(b); this.size += b.length; this.drained = false; }
+    if (b.length) { this.queue.push(b); this.drained = false; }
     this.kernel.changed();
   }
   close() { this.closed = true; this.kernel.changed(); }
@@ -110,16 +121,16 @@ export class SourceEnd extends End {
   eof() { this.eofs++; this.kernel.changed(); }
   canRead() { return true; }
   read(len) {
-    if (this.size > 0) return Pipe.prototype.take.call(this, len);
+    if (this.queue.size > 0) return this.queue.take(len);
     if (this.eofs > 0) { this.eofs--; return new Uint8Array(0); }
     return this.closed ? new Uint8Array(0) : null;
   }
   readBlocks() {
-    const blocks = this.size === 0 && !this.closed && this.eofs === 0;
+    const blocks = this.queue.size === 0 && !this.closed && this.eofs === 0;
     if (blocks && !this.drained) { this.drained = true; this.onDrained?.(); }
     return blocks;
   }
-  pollMask() { return this.size > 0 || this.closed || this.eofs > 0 ? POLLIN : 0; }
+  pollMask() { return this.queue.size > 0 || this.closed || this.eofs > 0 ? POLLIN : 0; }
 }
 
 export class FileEnd extends End {
