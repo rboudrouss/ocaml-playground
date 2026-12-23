@@ -1,0 +1,37 @@
+name: Toolchain
+description: The switch from the cache, ocaml-emcc at the given commit, its wasm64 sysroot
+inputs:
+  ocaml-emcc:
+    description: ocaml-emcc's commit
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.opam
+          !~/.opam/ocaml-web/emcc-sysroot
+        key: switch-${{ hashFiles('.github/opam/*') }}
+        fail-on-cache-miss: true
+    - name: ocaml-emcc
+      shell: bash
+      run: opam pin add --switch=ocaml-web -y ocaml-emcc "git+https://github.com/rboudrouss/ocaml-emcc.git#${{ inputs.ocaml-emcc }}"
+    # an older sysroot of the same switch, which ocaml-emcc updates
+    - id: sysroot
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.opam/ocaml-web/emcc-sysroot
+        key: sysroot-${{ hashFiles('.github/opam/*') }}-${{ inputs.ocaml-emcc }}
+        restore-keys: sysroot-${{ hashFiles('.github/opam/*') }}-
+    # the wasm64 runtime, of which the Makefile patches the interpreter
+    - name: sysroot
+      shell: bash
+      run: |
+        export EMSDK=~/tools/emsdk PATH=~/tools/emsdk:~/tools/emsdk/upstream/emscripten:$PATH
+        opam exec --switch=ocaml-web -- ocaml-emcc --target wasm64 env --cflags
+    - if: steps.sysroot.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.opam/ocaml-web/emcc-sysroot
+        key: sysroot-${{ hashFiles('.github/opam/*') }}-${{ inputs.ocaml-emcc }}

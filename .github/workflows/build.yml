@@ -1,0 +1,284 @@
+name: Build
+
+# Builds, tests and deploys the site (README.md, Deploying) for each push to main, builds and
+# tests pull requests, and rebuilds every Monday when ocaml-emcc has new commits.
+#
+#   plan     what to redo: all, site or nothing, from the programs of the deployed site
+#            (version.json). A change of the site only since they were built rebuilds the site,
+#            with them
+#   switch   the opam switch, from the cache unless .github/opam/ changed
+#   llvm     clang, wasm-ld and llvm-ar, from the cache unless their version or flags changed,
+#            the longest build
+#   build    the other programs and the images, make test
+#   site     the site alone, for a pull request changing only it
+#   deploy   R2 and the Worker, on main
+#   e2e      the deployed site in Chromium
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      llvm:
+        description: Rebuild LLVM
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SITE: https://ocaml.rboud.com/
+  OCAML_EMCC: https://github.com/rboudrouss/ocaml-emcc.git
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      redo: ${{ steps.plan.outputs.redo }}
+      ocaml-emcc: ${{ steps.plan.outputs.ocaml-emcc }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          site_only='^(web/|README\.md$|LICENSE$|\.github/workflows/)'
+          programs_in_site='^web/(assets|deploy)\.mjs$'
+          ocaml_emcc=$(git ls-remote "$OCAML_EMCC" HEAD | cut -f1)
+          test -n "$ocaml_emcc"
+          deployed=$(curl -fsSL "${SITE}version.json" | jq -c '.programs // {}') || deployed='{}'
+          built=$(jq -r '.commit // empty' <<< "$deployed")
+          echo "ocaml-emcc $ocaml_emcc, deployed programs: $deployed" | cut -c1-300
+          if [ "$EVENT" = schedule ]; then
+            if [ "$ocaml_emcc" = "$(jq -r '.toolchain // empty' <<< "$deployed")" ]; then redo=nothing; else redo=all; fi
+          elif [ "$EVENT" != workflow_dispatch ] && [ -n "$built" ] && git cat-file -e "$built^{commit}" 2>/dev/null; then
+            changed=$(git diff --name-only "$built" HEAD)
+            if grep -vE "$site_only" <<< "$changed" | grep -q . || grep -qE "$programs_in_site" <<< "$changed"; then
+              redo=all
+            else
+              redo=site
+            fi
+          else
+            redo=all
+          fi
+          echo "ocaml-emcc=$ocaml_emcc" >> "$GITHUB_OUTPUT"
+          echo "redo=$redo" | tee -a "$GITHUB_OUTPUT"
+
+  # Restored from the cache when there, otherwise installed. An install stopped before the end
+  # saves what it did, and the next run goes on from there.
+  switch:
+    needs: plan
+    if: needs.plan.outputs.redo == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - id: cached
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.opam
+            !~/.opam/ocaml-web/emcc-sysroot
+          key: switch-${{ hashFiles('.github/opam/*') }}
+          lookup-only: true
+      - if: steps.cached.outputs.cache-hit != 'true'
+        run: sudo apt-get update -q && sudo apt-get install -yq opam
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.opam
+            !~/.opam/ocaml-web/emcc-sysroot
+          key: switch-partial-${{ hashFiles('.github/opam/*') }}-
+          restore-keys: switch-partial-${{ hashFiles('.github/opam/*') }}-
+      - id: install
+        if: steps.cached.outputs.cache-hit != 'true'
+        timeout-minutes: 150
+        run: .github/opam/install.sh
+      - if: always() && steps.cached.outputs.cache-hit != 'true' && steps.install.outcome != 'success' && steps.install.outcome != 'skipped'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.opam
+            !~/.opam/ocaml-web/emcc-sysroot
+          key: switch-partial-${{ hashFiles('.github/opam/*') }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: steps.install.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.opam
+            !~/.opam/ocaml-web/emcc-sysroot
+          key: switch-${{ hashFiles('.github/opam/*') }}
+
+  llvm:
+    needs: [plan, switch]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v7
+      # the LLVM part of the Makefile and the emsdk version
+      - id: key
+        run: echo "key=llvm-$({ grep -E '^(llvm|LLVM)_' Makefile; grep -o 'emsdk-[0-9.]*' .github/actions/setup/action.yml; cat deps/llvm/patches/* 2>/dev/null; } | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - id: cached
+        if: ${{ !inputs.llvm }}
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            out/wasm/clang.*
+            out/wasm/lld.*
+            out/wasm/llvm-ar.*
+            out/clang-resource
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: ./.github/actions/toolchain
+        with:
+          ocaml-emcc: ${{ needs.plan.outputs.ocaml-emcc }}
+      - if: steps.cached.outputs.cache-hit != 'true'
+        run: make llvm JOBS=4
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            out/wasm/clang.*
+            out/wasm/lld.*
+            out/wasm/llvm-ar.*
+            out/clang-resource
+          key: ${{ steps.key.outputs.key }}
+
+  build:
+    needs: [plan, llvm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      # the LLVM of the cache, not rebuilt for a change of the kernel's runtime
+      MAKE_LLVM: -o out/wasm/clang.wasm -o out/wasm/lld.wasm -o out/wasm/llvm-ar.wasm -o out/clang-resource/stddef.h
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/toolchain
+        with:
+          ocaml-emcc: ${{ needs.plan.outputs.ocaml-emcc }}
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            out/wasm/clang.*
+            out/wasm/lld.*
+            out/wasm/llvm-ar.*
+            out/clang-resource
+          key: ${{ needs.llvm.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/cache@v6
+        with:
+          path: _build/clibs
+          key: clibs-${{ hashFiles('.github/opam/*', 'deps/recipes/**') }}-${{ needs.plan.outputs.ocaml-emcc }}
+      - run: make $MAKE_LLVM JOBS=4
+      - run: make $MAKE_LLVM test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: programs
+          path: |
+            out/wasm
+            out/bundle
+          retention-days: 7
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs
+          path: |
+            ~/.opam/ocaml-web/emcc-sysroot/*/build/*/*.log
+            _build/clibs/*/build/*/*.log
+
+  site:
+    needs: plan
+    if: needs.plan.outputs.redo == 'site' && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          VITE_OW_ASSETS='{}' pnpm run build
+
+  deploy:
+    needs: [plan, build]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (needs.plan.outputs.redo == 'site' || (needs.plan.outputs.redo == 'all' && needs.build.result == 'success')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TOOLCHAIN: ${{ needs.plan.outputs.ocaml-emcc }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - if: needs.plan.outputs.redo == 'all'
+        uses: actions/download-artifact@v8
+        with:
+          name: programs
+          path: out
+      # the programs of the deployed site, for the site only
+      - if: needs.plan.outputs.redo == 'site'
+        run: echo "REUSE=${SITE}version.json" >> "$GITHUB_ENV"
+      - working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          node deploy.mjs
+
+  e2e:
+    needs: deploy
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Playwright
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw/browsers
+        run: |
+          npm install -q --prefix "$RUNNER_TEMP/pw" playwright@1
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      # the new Worker version reaches every edge in a few minutes
+      - run: sleep 180
+      - env:
+          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
+          E2E_SHOTS: ${{ runner.temp }}/shots
+          E2E_TRIES: 2
+        run: |
+          mkdir -p "$E2E_SHOTS"
+          web/e2e/run.sh "$SITE"
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-shots
+          path: ${{ runner.temp }}/shots
