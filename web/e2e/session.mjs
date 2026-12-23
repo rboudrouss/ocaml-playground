@@ -70,7 +70,7 @@ try {
   step("saved files untouched");
 
   await temp.click(".session .badge");
-  await temp.click(".popover button:has-text('Keep a copy')");
+  await temp.click(".popover button:has-text('Add them to my files')");
   await temp.waitForURL((u) => !u.hash && !u.search.includes("file="), { timeout: 30000 });
   await ready(temp);
   await temp.waitForSelector(".notice:has-text('Your copy is in hello_2')");

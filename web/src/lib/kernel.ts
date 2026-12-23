@@ -56,7 +56,7 @@ export class KernelClient {
   readBytes = (path: string) => this.call<Uint8Array>("readBytes", path);
   exists = (path: string) => this.call<boolean>("exists", path);
   template = () => this.call<void>("template");
-  keep = () => this.call<[string, string][]>("keep");
+  keep = (repl: boolean) => this.call<{ placed: [string, string][]; previous: string | null }>("keep", repl);
 
   private ack(pid: number, n: number) {
     this.worker.postMessage({ method: "ack", args: [pid, n] });

@@ -108,6 +108,13 @@ try {
   await page.waitForSelector(".repl .cm-content", { timeout: 300000 });
   await waitInline('val s : string = "{\\"a\\":[1,2]}"', 600000);
   step("the link opens the REPL and runs its file with its libraries");
+
+  await page.click(".session .badge");
+  await page.click(".popover button:has-text('Make it my REPL file')");
+  await page.waitForSelector(".notice:has-text('This is now your REPL file')", { timeout: 300000 });
+  await page.waitForFunction(() => document.querySelector(".repl .cm-content")?.textContent.includes("pretty_to_string"), null, { timeout: 60000 });
+  if (await page.$(".session .badge")) throw new Error("still from a link after making it the REPL file");
+  step("the linked code becomes the REPL file: " + (await page.textContent(".notice")));
   await other.close();
 } catch (e) {
   console.log("FAILED", e.message);

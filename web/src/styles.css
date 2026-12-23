@@ -226,6 +226,7 @@ body.dragging iframe, body.dragging .xterm { pointer-events: none; }
 .popover { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 300px; padding: 10px; display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 16px var(--shadow); color: var(--fg); }
 .popover p { margin: 0 0 4px; line-height: 1.45; }
 .popover button { justify-content: center; }
+.popover .hint { margin: -2px 0 4px; font-size: 12px; color: var(--muted); text-align: center; }
 
 .segmented.modes { margin: 0 8px 0 0; }
 .segmented.modes button { padding: 2px 12px; }

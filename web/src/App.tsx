@@ -237,10 +237,11 @@ export function App() {
       if (opened.length) setOrigins(opened);
       setStatus("ready");
 
-      const kept: { placed: [string, string][]; active: string | null } =
+      const kept: { placed: [string, string][]; active: string | null; repl?: boolean; previous?: string | null } =
         JSON.parse(sessionStorage.getItem(keptKey) ?? "null") ?? { placed: [], active: null };
       sessionStorage.removeItem(keptKey);
-      if (kept.placed.length) notify(`Your copy is in ${kept.placed.map(([, to]) => to).join(", ")}`);
+      if (kept.repl) notify(kept.previous ? `This is now your REPL file. Your previous one is in ${kept.previous}, in Project mode` : "This is now your REPL file");
+      else if (kept.placed.length) notify(`Your copy is in ${kept.placed.map(([, to]) => to).join(", ")}`);
       const paths = flatten(t).filter((e) => !e.dir).map((e) => e.path);
       const first = [
         link.file && `/work/${link.file}`,
@@ -550,8 +551,9 @@ export function App() {
 
   const keep = async () => {
     await saveAll();
+    await repl.current?.save();
     try {
-      const placed = await kernel.keep();
+      const { placed, previous } = await kernel.keep(inRepl);
       const map = new Map(placed.map(([from, to]) => [`/work/${from}`, `/work/${to}`]));
       const moved = (p: string) => {
         const top = p.split("/").slice(0, 3).join("/");
@@ -564,7 +566,7 @@ export function App() {
       });
       store(originsKey, [...load<Origin[]>(originsKey, []).filter((o) => !kept.some((k) => k.dir === o.dir)), ...kept]);
       const replCopy = inRepl ? moved(SCRATCH_FILE) : null;
-      sessionStorage.setItem(keptKey, JSON.stringify({ placed, active: replCopy ?? (active && moved(active)) }));
+      sessionStorage.setItem(keptKey, JSON.stringify({ placed, active: replCopy ?? (active && moved(active)), repl: replCopy === SCRATCH_FILE, previous }));
       store(modeKey, inRepl && replCopy === SCRATCH_FILE ? "repl" : "project");
       leaving.current = true;
       location.replace(withoutLink());
@@ -683,7 +685,7 @@ export function App() {
               New version
             </button>
           )}
-          {temporary && !link.embed && <SessionBadge edited={edited} onKeep={keep} onDownload={() => download("/work", true)} onLeave={leave} />}
+          {temporary && !link.embed && <SessionBadge repl={inRepl} onKeep={keep} onDownload={async () => { if (!inRepl) return download("/work", true); await repl.current?.save(); await download(SCRATCH_FILE, false); }} onLeave={leave} />}
           {link.embed && <a className="open-full" href={standaloneUrl()} target="_blank" rel="noreferrer">Open in OCaml Web <ExternalLink size={12} /></a>}
         </span>
       </div>

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Clock } from "lucide-react";
+import { Link } from "lucide-react";
 
-type Props = { edited: boolean; onKeep: () => Promise<void>; onDownload: () => void; onLeave: () => void };
+type Props = { repl: boolean; onKeep: () => Promise<void>; onDownload: () => void; onLeave: () => void };
 
-export function SessionBadge({ edited, onKeep, onDownload, onLeave }: Props) {
+export function SessionBadge({ repl, onKeep, onDownload, onLeave }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -15,20 +15,22 @@ export function SessionBadge({ edited, onKeep, onDownload, onLeave }: Props) {
   }, [open]);
   return (
     <div className="session" ref={ref}>
-      <button className="badge" onClick={() => setOpen(!open)} title="These files are not saved">
-        <Clock size={13} /> Temporary session
+      <button className="badge" onClick={() => setOpen(!open)} title="Changes made here are not saved">
+        <Link size={13} /> Opened from a link
       </button>
       {open && (
         <div className="popover">
           <p>
-            This page opened files from a link. They live in this tab only: your own files are untouched, and closing the tab
-            forgets these {edited ? "and your changes" : ""}.
+            {repl
+              ? "This code comes from a link and is not saved: closing the tab loses it and your changes. Your own REPL file is untouched."
+              : "These files come from a link and are not saved: closing the tab loses them and your changes. Your own files are untouched."}
           </p>
           <button className="primary" disabled={busy} onClick={() => { setBusy(true); onKeep().finally(() => setBusy(false)); }}>
-            Keep a copy in my files
+            {repl ? "Make it my REPL file" : "Add them to my files"}
           </button>
-          <button onClick={onDownload}>Download as zip</button>
-          <button onClick={onLeave}>Back to my files</button>
+          {repl && <span className="hint">Your current REPL file is kept, in Project mode.</span>}
+          <button onClick={onDownload}>{repl ? "Download the file" : "Download as zip"}</button>
+          <button onClick={onLeave}>{repl ? "Back to my REPL file" : "Back to my files"}</button>
         </div>
       )}
     </div>

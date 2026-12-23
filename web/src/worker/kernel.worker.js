@@ -231,13 +231,20 @@ const api = {
   freeFolder: (dir, name, entries) => `${dir}/${freeName(dir, name, entries)}`,
   readBytes: (path) => FS.readFile(path),
   template() { writeTemplate('/work'); saveWorkSoon(); },
-  async keep() {
+  async keep(repl = false) {
     const root = '/tmp/keep';
     if (exists(root)) removeTree(root);
     FS.mkdirTree(root);
     const saved = await idbGet('work');
     if (saved) untarInto(FS, await gunzip(saved), root, { strip: 1 });
     else writeTemplate(root);
+    let previous = null;
+    if (repl && isDir('/work/scratch') && isDir(`${root}/scratch`) && !holds(`${root}/scratch`, filesOf('/work/scratch'))) {
+      let i = 2;
+      while (exists(`${root}/scratch_${i}`)) i++;
+      previous = `scratch_${i}`;
+      FS.rename(`${root}/scratch`, `${root}/${previous}`);
+    }
     const placed = [];
     for (const n of ls('/work')) {
       if (skipBuild('/work', n)) continue;
@@ -254,7 +261,7 @@ const api = {
     installedStamp = '';
     await saveOpamIfChanged();
     channel.postMessage({ tab, what: 'work' });
-    return placed;
+    return { placed, previous };
   },
   packages() {
     const names = ls('/opam/repo/packages');
