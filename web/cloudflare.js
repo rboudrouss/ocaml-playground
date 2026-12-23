@@ -12,14 +12,22 @@ const hosts = new Set([
   'www.lexifi.com',
 ]);
 
+const MAX_BYTES = 100 << 20;
+const forbidden = () => new Response('forbidden', { status: 403 });
+
 async function proxy(request) {
-  const target = new URL(request.url).href.replace(/^[^]*?\/proxy\//, '');
+  if (request.method !== 'GET' || request.headers.get('Sec-Fetch-Site') !== 'same-origin') return forbidden();
   let url;
-  try { url = new URL(target); } catch { return new Response('bad url', { status: 400 }); }
-  if (request.method !== 'GET' || url.protocol !== 'https:' || !hosts.has(url.host)) return new Response('forbidden', { status: 403 });
-  const site = request.headers.get('Sec-Fetch-Site');
-  if (site && site !== 'same-origin') return new Response('forbidden', { status: 403 });
-  const r = await fetch(url, { redirect: 'follow' });
+  try { url = new URL(new URL(request.url).href.replace(/^[^]*?\/proxy\//, '')); } catch { return new Response('bad url', { status: 400 }); }
+  let r;
+  for (let hops = 0; ; hops++) {
+    if (hops > 5 || url.protocol !== 'https:' || !hosts.has(url.host)) return forbidden();
+    r = await fetch(url, { redirect: 'manual' });
+    const next = r.status >= 300 && r.status < 400 && r.headers.get('Location');
+    if (!next) break;
+    url = new URL(next, url);
+  }
+  if (Number(r.headers.get('Content-Length')) > MAX_BYTES) return new Response('too large', { status: 413 });
   return new Response(r.body, {
     status: r.status,
     headers: {
