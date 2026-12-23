@@ -177,7 +177,9 @@ class Proc {
     const child = new Proc(this.kernel, this, { argv: this.argv, env: this.env, cwd: this.FS.cwd(), stdio });
     child.forkOf = { FS: this.FS, snapshot };
     await this.program.start(child);
-    return child.pid;
+    if (this.status === null) return child.pid;
+    child.terminate(-9);
+    return forever;
   }
 
   reap(pid) {
@@ -276,6 +278,8 @@ class Proc {
   }
 }
 
+const forever = new Promise(() => {});
+
 const textHead = (bytes) => decoder.decode(bytes.subarray(0, Math.min(bytes.length, 256)));
 
 export class Kernel {
@@ -305,9 +309,9 @@ export class Kernel {
     for (const w of ws) w();
   }
 
-  // resolves true when something changed, false on timeout
-  waitChange(proc, timeout) {
-    return new Promise((resolve, reject) => {
+  // resolves true when something changed, false on timeout; never settles once proc is killed
+  async waitChange(proc, timeout) {
+    const changed = await new Promise((resolve, reject) => {
       let timer = null;
       const w = { reject };
       const wake = () => {
@@ -326,6 +330,7 @@ export class Kernel {
         }, timeout);
       }
     });
+    return proc.status === null ? changed : forever;
   }
 
   register(path, program) {
@@ -398,7 +403,9 @@ export class Kernel {
     if (!program) return 'ENOENT';
     const proc = new Proc(this, parent, { argv: args, env, cwd, stdio });
     await program.start(proc);
-    return proc.pid;
+    if (!parent || parent.status === null) return proc.pid;
+    proc.terminate(-9);
+    return forever;
   }
 
   // a process started by the page; stdio: ends (SinkEnd, SourceEnd...)

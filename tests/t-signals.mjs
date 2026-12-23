@@ -47,4 +47,13 @@ await sleep(300);
 loop.signal(2);
 const lcode = await Promise.race([loop.done, sleep(10000).then(() => 'timeout')]);
 check('SIGINT ends a program without handler', lcode === -2, String(lcode));
+
+const parent = await k.run(['sh', '-c', './loop.byte > /dev/null; echo resumed > /work/sig/after'], { cwd: '/work/sig', env: defaultEnv });
+await until(() => [...parent.children].some((c) => c.status === null));
+await sleep(300);
+const chain = [];
+for (let p = parent; p; p = [...p.children].find((c) => c.status === null)) chain.unshift(p);
+for (const p of chain) p.terminate(-9);
+await sleep(1500);
+check('a killed process does not resume once its child dies', !k.rootFS.analyzePath('/work/sig/after').exists);
 process.exit(failed);
