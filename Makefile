@@ -98,7 +98,7 @@ C_LINK_FLAGS := -m64 -O2 -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEM
 C_FORK_LINK_FLAGS := $(subst -sJSPI,-sASYNCIFY -sASYNCIFY_STACK_SIZE=1048576,$(C_LINK_FLAGS)) \
   -Wl,--wrap=fork -Wl,--wrap=vfork
 # ocaml-emcc's C flags for wasm64, computed once
-OE_CFLAGS = $(eval OE_CFLAGS := $$(shell ocaml-emcc --target wasm64 env --cflags))$(OE_CFLAGS)
+OE_CFLAGS = $(eval OE_CFLAGS := $$(or $$(shell env PATH='$$(PATH)' EMSDK=$$(EMSDK) OPAMSWITCH=$$(SWITCH) ocaml-emcc --target wasm64 env --cflags),$$(error ocaml-emcc env --cflags failed)))$(OE_CFLAGS)
 C_CFLAGS = $(filter-out -pthread -fPIC,$(OE_CFLAGS))
 
 ## The runtime ###############################################################
