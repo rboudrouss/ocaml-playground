@@ -6,12 +6,12 @@ import { fingerprint, isText, type Origin } from "../lib/files";
 import { embedCode, embedUrl, longUrl, maxUrl, shareUrl } from "../lib/share";
 
 type Scope = "file" | "project" | "all";
-type Props = { active: string | null; project: string | null; origins: Origin[]; prepare: () => Promise<void>; onClose: () => void };
+type Props = { active: string | null; project: string | null; origins: Origin[]; prepare: () => Promise<void>; onClose: () => void; repl?: boolean };
 
 const rel = (p: string) => p.replace(/^\/work\/?/, "");
 const within = (p: string, dir: string) => p === dir || p.startsWith(dir + "/");
 
-export function ShareDialog({ active, project, origins, prepare, onClose }: Props) {
+export function ShareDialog({ active, project, origins, prepare, onClose, repl = false }: Props) {
   const [mode, setMode] = useState<"link" | "embed">("link");
   const [scope, setScope] = useState<Scope>(project ? "project" : active ? "file" : "all");
   const [useOpen, setUseOpen] = useState(true);
@@ -59,13 +59,13 @@ export function ShareDialog({ active, project, origins, prepare, onClose }: Prop
         files.push([p ? p.to : rel(e.path), dec.decode(e.data)]);
       }
       const opens = [...targets.keys()].map((o) => (pin ? o.pinned : o.spec));
-      const pkg = withPkgs ? userPkgs.map(([n, v]) => (pin ? `${n}.${v}` : n)) : [];
-      const file = active && within(active, dir) ? (place(active)?.to ?? rel(active)) : null;
-      const url = await shareUrl({ active: null, files }, { open: opens, pkg, file });
+      const pkg = withPkgs && !repl ? userPkgs.map(([n, v]) => (pin ? `${n}.${v}` : n)) : [];
+      const file = !repl && active && within(active, dir) ? (place(active)?.to ?? rel(active)) : null;
+      const url = await shareUrl({ active: null, files }, { open: opens, pkg, file, repl });
       if (!stale) setResult({ key, url, files: files.length, binaries, opens: opens.length, pkgs: pkg.length });
     })().then(() => { if (!stale) setError(null); }, (e) => { if (!stale) setError(String(e?.message ?? e)); });
     return () => { stale = true; };
-  }, [key, scope, useOpen, withPkgs, pin, userPkgs, active, project, origins, prepare]);
+  }, [key, scope, useOpen, withPkgs, pin, userPkgs, active, project, origins, prepare, repl]);
 
   const url = result ? (mode === "embed" ? embedUrl(result.url) : result.url) : "";
   const text = mode === "embed" ? embedCode(url) : url;
@@ -87,23 +87,23 @@ export function ShareDialog({ active, project, origins, prepare, onClose }: Prop
         <button className={mode === "link" ? "on" : ""} onClick={() => setMode("link")}>Link</button>
         <button className={mode === "embed" ? "on" : ""} onClick={() => setMode("embed")}>Embed</button>
       </div>
-      <div className="share-options">
+      {repl ? <p className="hint">The link opens the REPL with this file and its libraries.</p> : <div className="share-options">
         <label><input type="radio" checked={scope === "file"} disabled={!active} onChange={() => setScope("file")} /> This file</label>
         <label><input type="radio" checked={scope === "project"} disabled={!project} onChange={() => setScope("project")} /> Its dune project</label>
         <label><input type="radio" checked={scope === "all"} onChange={() => setScope("all")} /> All files</label>
-      </div>
+      </div>}
       <div className="share-options">
         {related && (
           <label title="The link fetches the repository's files again, and carries only the files changed since">
             <input type="checkbox" checked={useOpen} onChange={(e) => setUseOpen(e.target.checked)} /> Repositories by reference
           </label>
         )}
-        {userPkgs.length > 0 && (
+        {userPkgs.length > 0 && !repl && (
           <label title={userPkgs.map(([n, v]) => `${n}.${v}`).join(" ")}>
             <input type="checkbox" checked={withPkgs} onChange={(e) => setWithPkgs(e.target.checked)} /> Installed packages ({userPkgs.length})
           </label>
         )}
-        {(related || userPkgs.length > 0) && (
+        {(related || (userPkgs.length > 0 && !repl)) && (
           <label title="The commits of the repositories and the versions of the packages installed now">
             <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} /> Pin commits and versions
           </label>

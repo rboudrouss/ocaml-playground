@@ -129,6 +129,13 @@ export class LspClient {
     this.notify("textDocument/didChange", { textDocument: { uri, version: d.version }, contentChanges: [{ text }] });
   }
 
+  refresh(path: string) {
+    const d = this.docs.get(uriOf(path));
+    if (!d) return;
+    d.version++;
+    this.notify("textDocument/didChange", { textDocument: { uri: uriOf(path), version: d.version }, contentChanges: [{ text: d.text }] });
+  }
+
   close(path: string) {
     const uri = uriOf(path);
     if (!this.docs.delete(uri)) return;

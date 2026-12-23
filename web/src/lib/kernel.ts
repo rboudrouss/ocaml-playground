@@ -47,6 +47,7 @@ export class KernelClient {
   stdin = (pid: number, data: string) => this.call<void>("stdin", pid, data);
   eof = (pid: number) => this.call<void>("eof", pid);
   interrupt = (pid: number) => this.call<boolean>("interrupt", pid);
+  kill = (pid: number) => this.call<void>("kill", pid);
   reset = () => this.call<void>("reset");
   files = (dir: string) => this.call<FileEntry[]>("files", dir);
   importFiles = (dir: string, entries: FileEntry[]) => this.call<void>("importFiles", dir, entries);

@@ -295,6 +295,10 @@ const api = {
     f.signal(2);
     return false;
   },
+  kill(pid) {
+    const l = live.get(pid);
+    if (l) for (let f = foreground(l.proc); f; f = f === l.proc ? null : f.parent) f.terminate(-9);
+  },
   stop(pid) {
     const l = live.get(pid);
     if (l) for (let f = foreground(l.proc); f && f !== l.proc; f = f.parent) f.terminate(-2);

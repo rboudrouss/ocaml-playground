@@ -16,7 +16,7 @@ const waitTerm = (s, timeout = 300000) => page.waitForFunction((s) => (document.
 const typeTerm = async (s) => { await page.click(".terminal"); await page.keyboard.type(s); await page.keyboard.press("Enter"); };
 
 try {
-  await page.goto(url);
+  await page.goto(new URL("?project", url).href);
   await page.waitForSelector(".app", { timeout: 300000 });
   await typeTerm(`printf '#include <stdio.h>\\nint main(void) { printf("C=%%d\\\\n", 6 * 7); return 0; }\\n' > /tmp/h.c && cc /tmp/h.c -o /tmp/h && /tmp/h`);
   await waitTerm("C=42");

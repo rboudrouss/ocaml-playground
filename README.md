@@ -1,6 +1,6 @@
 # ocaml-web
 
-An OCaml IDE in the browser: an editor with ocaml-lsp, a terminal, dune, and an `opam` that fetches packages from opam-repository and builds them in the page.
+An OCaml IDE in the browser: a REPL on one file to try a library, and projects with an editor with ocaml-lsp, a terminal, dune, and an `opam` that fetches packages from opam-repository and builds them in the page.
 
 Everything runs client-side in WebAssembly, built with ocaml-emcc. Programs are emscripten modules running in a small JavaScript kernel that provides processes, pipes and a shared file system.
 
@@ -20,6 +20,20 @@ Everything runs client-side in WebAssembly, built with ocaml-emcc. Programs are 
 Packages are built from source: dune packages, packages built with `make` or with topkg (ocamlfind, ocamlbuild), and their C stubs. Stubs are loaded by `ocamlrun` with `dlopen` and use its C library. The C libraries gmp, mpfr, zlib, sqlite3 and expat are there (zarith, camlzip, sqlite3…), built by ocaml-emcc's recipes. Packages that need another system library (libffi, openssl…) fail. Bytecode executables of the host switch and those built in the page run as they are, so do C executables built in the page.
 
 The files in `/work` and the installed packages are kept in IndexedDB.
+
+## REPL
+
+The page opens on the REPL: one OCaml file, evaluated phrase by phrase in a toplevel. Each value shows next to its line and in the results, the run stops at the first error. The file and its libraries are kept, in `/work/scratch`, and a share link opens them.
+
+| | |
+| --- | --- |
+| Ctrl+Enter, *Run* | evaluates the file from the start, in a new session |
+| Shift+Enter | evaluates the selection, or the line, in the current session |
+| Prompt | evaluates an expression in the current session. Enter evaluates, Shift+Enter adds a line, Up and Down go through its history |
+| *Stop*, Ctrl+C in the prompt | interrupts the evaluation, ends the session if it does not stop |
+| Libraries | *Add* installs an opam package and loads its library, so does a `#require "name"` line in the file |
+
+ppx rewriters are not applied in the REPL. *Project* switches to the files, dune projects and the terminal.
 
 ## Toplevel and terminal
 
@@ -41,7 +55,7 @@ Programs share one thread. OCaml programs hand over to the others every 50 ms, a
 | Import | files, folders and zip, tar or tar.gz archives, from the explorer or dropped on the page. Folders and archives go to a new folder when the name is taken |
 | GitHub | a public repository or one of its folders, `owner/repo[@ref][:folder]` or its URL, fetched through jsDelivr. Also the URL of an archive |
 | Download | a file, a folder or all files as a zip |
-| Share | a link carrying a file, its dune project or all files. Folders imported from GitHub can be referenced instead, then only the files changed since travel. Installed packages are installed again when the link opens. *Embed* gives an iframe |
+| Share | in the REPL, a link carrying the file and its libraries. In a project, a link carrying a file, its dune project or all files. Folders imported from GitHub can be referenced instead, then only the files changed since travel. Installed packages are installed again when the link opens. *Embed* gives an iframe |
 | Examples | projects to add to your files, or to open from a link |
 | (i) | versions of the programs, the commit of the site, what the browser supports, storage, the download proxy, the theme, shortcuts, deleting all data |
 
@@ -56,6 +70,7 @@ A link opens a temporary session: its files live in the tab and your saved files
 | `?example=NAME` | an example (`hello`, `effects`, `cstubs`, `json`) |
 | `?embed` | the editor and the terminal only, for an iframe |
 | `?temp` | a temporary session with the starter project |
+| `?repl`, `?project` | the REPL, the files |
 
 ## Requirements
 
@@ -89,7 +104,7 @@ opam.ocaml.org and most source hosts do not send CORS headers. Downloads go thro
 
 | | |
 | --- | --- |
-| `make test` | the kernel in node (`tests/`): ocamlc, the shell, dune, opam, ocaml-lsp, the C tools, C stubs, the C libraries, signals |
+| `make test` | the kernel in node (`tests/`): ocamlc, the shell, dune, opam, ocaml-lsp, the C tools, C stubs, the C libraries, signals, the REPL |
 | `make test-pkgs PKGS="…"` | package installs in node, and a program using zarith, sqlite3 or camlzip |
 | `make e2e` | the IDE in Chromium with Playwright (`web/e2e/`), against a dev server or `E2E_URL` |
 

@@ -30,7 +30,7 @@ const treeHas = (p, s, timeout = 30000) => p.waitForSelector(`.tree-row:has-text
 const tmp = mkdtempSync(join(tmpdir(), "ow-e2e-"));
 
 try {
-  await page.goto(url);
+  await page.goto(new URL("?project", url).href);
   await ready(page);
   await page.evaluate(() => { localStorage.removeItem("ocaml-web-origins"); });
   step("ready");

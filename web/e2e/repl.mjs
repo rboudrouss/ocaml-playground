@@ -1,0 +1,112 @@
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+const dir = process.env.PLAYWRIGHT_DIR ?? join(process.env.HOME, "tools/pw");
+process.env.PLAYWRIGHT_BROWSERS_PATH ??= join(dir, "browsers");
+const { chromium } = createRequire(join(dir, "package.json"))("playwright");
+const url = process.argv[2] ?? "http://127.0.0.1:5190/";
+
+const browser = await chromium.launch();
+const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
+let page = await context.newPage();
+const watch = (p) => {
+  p.on("pageerror", (e) => console.log(`[pageerror] ${e.message}`));
+  p.on("console", (m) => { if (m.type() === "error") console.log(`[console] ${m.text()}`); });
+};
+watch(page);
+const t0 = Date.now();
+const step = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${s}`);
+const results = () => page.evaluate(() => document.querySelector(".repl-blocks")?.textContent ?? "");
+const waitResults = (s, timeout = 60000) =>
+  page.waitForFunction((s) => (document.querySelector(".repl-blocks")?.textContent ?? "").includes(s), s, { timeout });
+const waitInline = (s, timeout = 60000) =>
+  page.waitForFunction((s) => [...document.querySelectorAll(".cm-inline-result")].some((e) => e.textContent.includes(s)), s, { timeout });
+const setText = async (text) => {
+  await page.click(".repl .cm-content");
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Delete");
+  await page.keyboard.insertText(text);
+};
+const prompt = async (code) => {
+  await page.click(".repl-prompt textarea");
+  await page.keyboard.type(code);
+  await page.keyboard.press("Enter");
+};
+
+try {
+  await page.goto(url);
+  await page.waitForSelector(".repl .cm-content", { timeout: 300000 });
+  step("ready, in the REPL");
+  await waitInline("val sum : int = 285");
+  await waitResults("Hello, OCaml!");
+  step("the starter file runs on its own, values inline and in the results");
+
+  await prompt("sum * 2");
+  await waitResults("- : int = 570");
+  step("the prompt evaluates in the session of the file");
+
+  await setText('let x = 1\nlet y = x + "a"\nlet z = 3\n');
+  await page.keyboard.press("Control+Enter");
+  await page.waitForSelector(".repl-result.error", { timeout: 60000 });
+  await waitInline("Error");
+  if ((await results()).includes("val z")) throw new Error("the run went past the error");
+  if (!(await page.$(".cm-lint-marker-error"))) throw new Error("no error marker in the gutter");
+  step("an error stops the run and shows in the editor");
+
+  await prompt("let rec loop () = loop () in loop ()");
+  await page.waitForSelector(".topbar button:has-text('Stop')", { timeout: 20000 });
+  await page.waitForTimeout(1000);
+  await page.click(".topbar button:has-text('Stop')");
+  await waitResults("Interrupted");
+  await prompt("40 + 2");
+  await waitResults("- : int = 42");
+  step("Stop interrupts a loop and the session goes on");
+
+  await setText('#require "yojson"\nlet j = Yojson.Safe.from_string {|{"a": [1, 2]}|}\nlet s = Yojson.Safe.to_string j\n');
+  await page.keyboard.press("Control+Enter");
+  await page.waitForSelector(".chip:has-text('yojson')", { timeout: 20000 });
+  await waitResults("Installed yojson", 600000);
+  await waitInline('val s : string = "{\\"a\\":[1,2]}"', 120000);
+  step("#require installs and loads a library");
+
+  await page.click(".repl .cm-content");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("let p = Yojson.Safe.pretty_to_string j");
+  await page.keyboard.press("Shift+Enter");
+  await waitResults('"{ \\"a\\": [ 1, 2 ] }"');
+  step("Shift+Enter evaluates the line");
+
+  await page.click(".topbar button:has-text('Share')");
+  await page.waitForFunction(() => /[?&]repl/.test(document.querySelector(".share-url textarea")?.value ?? ""), null, { timeout: 30000 });
+  const link = await page.$eval(".share-url textarea", (t) => t.value);
+  await page.keyboard.press("Escape");
+  step("a share link with ?repl");
+
+  await page.click(".topbar button:has-text('Project')");
+  await page.waitForSelector(".tabs", { state: "visible" });
+  if (await page.isVisible(".repl")) throw new Error("the REPL is still shown in project mode");
+  await page.click(".topbar button:has-text('REPL')");
+  await page.waitForSelector(".repl", { state: "visible" });
+  step("switching modes");
+
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.waitForSelector(".repl .cm-content", { timeout: 300000 });
+  await page.waitForFunction(() => document.querySelector(".repl .cm-content").textContent.includes("pretty_to_string"), null, { timeout: 20000 });
+  step("the file is kept on reload");
+
+  const other = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  page = await other.newPage();
+  watch(page);
+  await page.goto(link);
+  await page.waitForSelector(".repl .cm-content", { timeout: 300000 });
+  await waitInline('val s : string = "{\\"a\\":[1,2]}"', 600000);
+  step("the link opens the REPL and runs its file with its libraries");
+  await other.close();
+} catch (e) {
+  console.log("FAILED", e.message);
+  console.log("results:", (await results().catch(() => "")).slice(-1500));
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, "repl-failed.png") }).catch(() => {});
+} finally {
+  await browser.close();
+}

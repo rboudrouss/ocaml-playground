@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, ExternalLink, Files, Hammer, Info, Loader2, Moon, Package, Play, Share2, SquareTerminal, Sun, X } from "lucide-react";
+import { BookOpen, ExternalLink, Files, Hammer, Info, Loader2, Moon, Package, Play, Share2, Square, SquareTerminal, Sun, X } from "lucide-react";
 import { kernel, type Entry } from "./lib/kernel";
 import { parseDiagnostics, type Diagnostic } from "./lib/diagnostics";
 import { Editor } from "./components/Editor";
@@ -12,6 +12,8 @@ import { ImportDialog } from "./components/ImportDialog";
 import { SessionBadge } from "./components/SessionBadge";
 import { AboutPanel } from "./components/AboutPanel";
 import { Examples } from "./components/Examples";
+import { Repl, type ReplHandle } from "./components/Repl";
+import { SCRATCH, SCRATCH_FILE, ensureScratch } from "./lib/repl";
 import { lsp, pathOf, type LspDiagnostic } from "./lib/lsp";
 import { link, sharedFiles, standaloneUrl, temporary, withoutLink } from "./lib/share";
 import { archiveFiles, type FileEntry, fingerprint, isArchive, type Origin, readDropped, readInput, splitTop } from "./lib/files";
@@ -35,12 +37,15 @@ type Side = "files" | "packages" | "examples" | "about" | null;
 type Bottom = "terminal" | "output" | "problems";
 type Open = { text: string; saved: string };
 type Ui = { tabs: string[]; active: string | null };
+type Mode = "repl" | "project";
 
 const proxyKey = "ocaml-web-proxy";
 const originsKey = "ocaml-web-origins";
 const keptKey = "ocaml-web-kept";
+const modeKey = "ocaml-web-mode";
 const defaultProxy = import.meta.env.VITE_OW_PROXY ?? `${location.origin}/proxy/`;
 const saved = !temporary;
+const initialMode: Mode = link.mode ?? (link.files || link.open.length || link.example || link.file ? "project" : load<Mode>(modeKey, "repl"));
 
 const rel = (p: string) => p.replace(/^\/work\/?/, "");
 const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
@@ -104,6 +109,11 @@ export function App() {
   const [dialog, setDialog] = useState<"share" | "import" | null>(null);
   const [edited, setEdited] = useState(false);
   const [newVersion, setNewVersion] = useState(false);
+  const [mode, setModeState] = useState<Mode>(initialMode);
+  const [replShown, setReplShown] = useState(initialMode === "repl");
+  const [replRunning, setReplRunning] = useState(false);
+  const repl = useRef<ReplHandle>(null);
+  const inRepl = mode === "repl";
   const term = useRef<TerminalHandle>(null);
   const outRef = useRef<HTMLPreElement>(null);
   const filesRef = useRef(files);
@@ -115,6 +125,7 @@ export function App() {
   const staleShown = useRef(false);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => { if (saved) store(modeKey, mode); }, [mode]);
   useEffect(() => { if (status === "ready") setUi({ tabs, active }); }, [tabs, active, status, setUi]);
 
   const dismiss = useCallback((id: number) => setNotices((ns) => ns.filter((n) => n.id !== id)), []);
@@ -133,6 +144,18 @@ export function App() {
     }
     setTabs((t) => (t.includes(path) ? t : [...t, path]));
     setActive(path);
+  }, []);
+
+  const exclusive = useCallback(async <T,>(f: () => Promise<T>) => {
+    while (busyRef.current) await new Promise((r) => setTimeout(r, 100));
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      return await f();
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   }, []);
 
   const runLogged = useCallback(async (argv: string[], cwd: string) => {
@@ -201,6 +224,7 @@ export function App() {
       const example = link.example ? examples.find((e) => e.name === link.example) : undefined;
       if (link.example && !example) notify(`No example named ${link.example}`, "error");
       const exampleDir = example ? await addExample(example) : null;
+      if (initialMode === "repl") await ensureScratch();
       let t = await kernel.tree("/work");
       if (temporary && t.length === 0) {
         await kernel.template();
@@ -236,13 +260,17 @@ export function App() {
       if (pkgs.length) await installPackages(pkgs);
       lsp.onDiagnostics = (uri, ds) => setLspDiags((m) => ({ ...m, [pathOf(uri)]: ds.map((d) => fromLsp(pathOf(uri), d)) }));
       setLspState("starting");
+      busyRef.current = true;
       setBusy(true);
       try {
-        for (const e of flatten(t).filter((e) => e.path.endsWith("/dune-project"))) {
+        const projects = flatten(t).filter((e) => e.path.endsWith("/dune-project"));
+        if (initialMode === "repl") projects.sort((a, b) => Number(b.path === `${SCRATCH}/dune-project`) - Number(a.path === `${SCRATCH}/dune-project`));
+        for (const e of projects) {
           const { finished } = await kernel.exec(["dune", "build"], () => {}, { cwd: parent(e.path) });
           await finished;
         }
       } finally {
+        busyRef.current = false;
         setBusy(false);
       }
       settled.current = true;
@@ -276,7 +304,7 @@ export function App() {
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      const dirty = Object.values(filesRef.current).some((f) => f.text !== f.saved);
+      const dirty = Object.values(filesRef.current).some((f) => f.text !== f.saved) || !!repl.current?.dirty();
       if (!leaving.current && (dirty || (temporary && edited))) e.preventDefault();
     };
     addEventListener("beforeunload", warn);
@@ -516,7 +544,9 @@ export function App() {
         return dir ? [{ ...o, dir }] : [];
       });
       store(originsKey, [...load<Origin[]>(originsKey, []).filter((o) => !kept.some((k) => k.dir === o.dir)), ...kept]);
-      sessionStorage.setItem(keptKey, JSON.stringify({ placed, active: active && moved(active) }));
+      const replCopy = inRepl ? moved(SCRATCH_FILE) : null;
+      sessionStorage.setItem(keptKey, JSON.stringify({ placed, active: replCopy ?? (active && moved(active)) }));
+      store(modeKey, inRepl && replCopy === SCRATCH_FILE ? "repl" : "project");
       leaving.current = true;
       location.replace(withoutLink());
     } catch (e) {
@@ -534,6 +564,19 @@ export function App() {
     setProxyState(p);
     notify("The new proxy applies after a reload", "info", { label: "Reload", run: () => location.reload() });
   };
+
+  const setMode = async (m: Mode) => {
+    if (m === mode) return;
+    setModeState(m);
+    if (m === "repl") { setReplShown(true); return; }
+    refreshTree();
+    for (const [path, f] of Object.entries(filesRef.current)) {
+      if (f.text !== f.saved) continue;
+      const text = await kernel.read(path).catch(() => null);
+      if (text !== null && text !== f.saved) setFiles((fs) => (fs[path]?.text === fs[path]?.saved ? { ...fs, [path]: { text, saved: text } } : fs));
+    }
+  };
+  const panel = inRepl && (side === "files" || side === "examples") ? null : side;
 
   const current = active ? files[active] : null;
   const fileDiags = active && lspDiags[active] ? lspDiags[active] : diagnostics.filter((d) => d.file === active);
@@ -557,6 +600,7 @@ export function App() {
     gotoDefinition(d.file, d.line, d.col);
     return true;
   };
+  const saveRepl = useCallback(async () => { await repl.current?.save(); }, []);
   const prepareShare = saveAll;
 
   const appDrop = {
@@ -587,9 +631,21 @@ export function App() {
     <div className={"app" + (link.embed ? " embed" : "")} {...appDrop}>
       <div className="topbar">
         <span className="brand">OCaml Web</span>
-        <button disabled={busy} onClick={build} title="dune build (Ctrl+B)"><Hammer size={14} /> Build</button>
-        <button disabled={busy} onClick={run} title="Build and run the executable (Ctrl+Enter)"><Play size={14} /> Run</button>
-        <button onClick={() => toplevel()} title="OCaml toplevel with the project's libraries (Shift+Enter in the editor sends the selection)"><SquareTerminal size={14} /> Toplevel</button>
+        <div className="segmented modes">
+          <button className={inRepl ? "on" : ""} onClick={() => setMode("repl")} title="One file, evaluated phrase by phrase">REPL</button>
+          <button className={inRepl ? "" : "on"} onClick={() => setMode("project")} title="Files, dune projects and a terminal">Project</button>
+        </div>
+        {inRepl ? (
+          replRunning
+            ? <button onClick={() => repl.current?.stop()} title="Interrupt the evaluation"><Square size={14} /> Stop</button>
+            : <button onClick={() => repl.current?.run()} title="Evaluate the file from the start (Ctrl+Enter)"><Play size={14} /> Run</button>
+        ) : (
+          <>
+            <button disabled={busy} onClick={build} title="dune build (Ctrl+B)"><Hammer size={14} /> Build</button>
+            <button disabled={busy} onClick={run} title="Build and run the executable (Ctrl+Enter)"><Play size={14} /> Run</button>
+            <button onClick={() => toplevel()} title="OCaml toplevel with the project's libraries (Shift+Enter in the editor sends the selection)"><SquareTerminal size={14} /> Toplevel</button>
+          </>
+        )}
         {!link.embed && <button onClick={() => setDialog("share")} title="A link to these files"><Share2 size={14} /> Share</button>}
         <span className="topbar-status">
           {busy && <><Loader2 className="spin" size={14} /> working</>}
@@ -608,9 +664,9 @@ export function App() {
       <div className="main">
         {!link.embed && (
           <div className="activity">
-            {sideButton("files", Files, "Files")}
+            {!inRepl && sideButton("files", Files, "Files")}
             {sideButton("packages", Package, "Packages")}
-            {sideButton("examples", BookOpen, "Examples")}
+            {!inRepl && sideButton("examples", BookOpen, "Examples")}
             <div className="spacer" />
             <span title={theme === "dark" ? "Light theme" : "Dark theme"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
               {theme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
@@ -618,23 +674,28 @@ export function App() {
             {sideButton("about", Info, "About, settings")}
           </div>
         )}
-        {!link.embed && side && (
+        {!link.embed && panel && (
           <>
             <div className="side" style={{ width: sideWidth }}>
-              {side === "files" && (
+              {panel === "files" && (
                 <FileTree tree={tree} active={active} onOpen={open} onRefresh={refreshTree}
                   onNewFile={(d) => newEntry(d, false)} onNewFolder={(d) => newEntry(d, true)} onDelete={remove} onRename={rename}
                   onMove={(from, dir) => moveTo(from, `${dir}/${base(from)}`)} onDownload={download}
                   onImportFiles={importFiles} onImportDropped={importDropped} onImportRepo={() => setDialog("import")} />
               )}
-              {side === "packages" && <Packages busy={busy} runOpam={runOpam} version={pkgVersion} />}
-              {side === "examples" && <Examples onOpen={openExample} onCopied={(t) => notify(t)} />}
-              {side === "about" && <AboutPanel temporary={temporary} theme={theme} setTheme={setTheme} proxy={proxy} setProxy={setProxy} version={pkgVersion} />}
+              {panel === "packages" && <Packages busy={busy} runOpam={runOpam} version={pkgVersion} />}
+              {panel === "examples" && <Examples onOpen={openExample} onCopied={(t) => notify(t)} />}
+              {panel === "about" && <AboutPanel temporary={temporary} theme={theme} setTheme={setTheme} proxy={proxy} setProxy={setProxy} version={pkgVersion} />}
             </div>
             <div className="sash vertical" onMouseDown={(e) => drag(e, "x", sideWidth, setSideWidth, 160, 700)} />
           </>
         )}
-        <div className="center">
+        {replShown && (
+          <Repl ref={repl} visible={inRepl} dark={theme === "dark"} lspDiags={lspDiags[SCRATCH_FILE] ?? []}
+            autoRun={link.mode === "repl" && link.files} exclusive={exclusive} notify={notify}
+            onEdited={() => setEdited(true)} onPackages={() => setPkgVersion((v) => v + 1)} onRunning={setReplRunning} />
+        )}
+        <div className="center" style={{ display: inRepl ? "none" : undefined }}>
           <div className="tabs">
             {tabs.map((p) => {
               const f = files[p];
@@ -699,7 +760,9 @@ export function App() {
         </div>
       </div>
       {dialog === "share" && (
-        <ShareDialog active={active} project={projectOf(active)} origins={origins} prepare={prepareShare} onClose={() => setDialog(null)} />
+        inRepl
+          ? <ShareDialog key="repl" repl active={SCRATCH_FILE} project={SCRATCH} origins={[]} prepare={saveRepl} onClose={() => setDialog(null)} />
+          : <ShareDialog active={active} project={projectOf(active)} origins={origins} prepare={prepareShare} onClose={() => setDialog(null)} />
       )}
       {dialog === "import" && <ImportDialog proxy={proxy} onClose={() => setDialog(null)} onImport={importRepo} />}
       <Notices notices={notices} onClose={dismiss} />

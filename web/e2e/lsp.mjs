@@ -12,7 +12,7 @@ page.on("pageerror", (e) => console.log(`[pageerror] ${e.message}`));
 const t0 = Date.now();
 const step = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${s}`);
 try {
-  await page.goto(url);
+  await page.goto(new URL("?project", url).href);
   await page.waitForSelector(".app", { timeout: 300000 });
   await page.waitForSelector(".lsp-state.ready", { timeout: 300000 });
   step("ocaml-lsp ready");

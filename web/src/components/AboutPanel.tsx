@@ -20,6 +20,14 @@ const names: Record<string, string> = {
   findutils: "GNU findutils",
 };
 
+const replShortcuts: [string, string][] = [
+  ["Ctrl+Enter", "Run the file from the start"],
+  ["Shift+Enter", "Evaluate the selection or the line"],
+  ["Enter, Shift+Enter", "In the prompt: evaluate, new line"],
+  ["Up, Down", "History of the prompt"],
+  ["Ctrl+C", "In the prompt: interrupt the evaluation"],
+];
+
 const shortcuts: [string, string][] = [
   ["Ctrl+S", "Save"],
   ["Ctrl+B", "Build"],
@@ -139,7 +147,11 @@ export function AboutPanel({ temporary, theme, setTheme, proxy, setProxy, versio
           </label>
         </section>
         <section>
-          <h4>Shortcuts</h4>
+          <h4>Shortcuts in the REPL</h4>
+          <table>
+            <tbody>{replShortcuts.map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody>
+          </table>
+          <h4>Shortcuts in a project</h4>
           <table>
             <tbody>{shortcuts.map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody>
           </table>

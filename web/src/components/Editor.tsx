@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { EditorState, Compartment, StateEffect } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, hoverTooltip } from "@codemirror/view";
+import { EditorState, Compartment, StateEffect, StateField, RangeSetBuilder } from "@codemirror/state";
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, hoverTooltip, Decoration, WidgetType, type DecorationSet } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { StreamLanguage, bracketMatching, indentOnInput, syntaxHighlighting, defaultHighlightStyle } from "@codemirror/language";
 import { oCaml } from "@codemirror/legacy-modes/mode/mllike";
@@ -91,6 +91,40 @@ function offset(doc: EditorState["doc"], line: number, col: number) {
   return Math.min(l.from + col, l.to);
 }
 
+export type Inline = { line: number; text: string; error?: boolean };
+
+class InlineWidget extends WidgetType {
+  constructor(readonly text: string, readonly error: boolean) { super(); }
+  eq(o: InlineWidget) { return o.text === this.text && o.error === this.error; }
+  toDOM() {
+    const s = document.createElement("span");
+    s.className = "cm-inline-result" + (this.error ? " error" : "");
+    s.textContent = this.text;
+    return s;
+  }
+  ignoreEvent() { return true; }
+}
+
+const setInline = StateEffect.define<Inline[]>();
+const inlineField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(setInline)) continue;
+      const b = new RangeSetBuilder<Decoration>();
+      for (const r of [...e.value].sort((a, b) => a.line - b.line)) {
+        if (r.line < 1 || r.line > tr.state.doc.lines) continue;
+        const at = tr.state.doc.line(r.line).to;
+        b.add(at, at, Decoration.widget({ widget: new InlineWidget(r.text, !!r.error), side: 1 }));
+      }
+      deco = b.finish();
+    }
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 type Props = {
   path: string;
   text: string;
@@ -101,9 +135,10 @@ type Props = {
   goto?: { line: number; col: number } | null;
   onDefinition?: (path: string, line: number, col: number) => void;
   dark?: boolean;
+  inline?: Inline[];
 };
 
-export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = [], goto, onDefinition = () => {}, dark = true }: Props) {
+export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = [], goto, onDefinition = () => {}, dark = true, inline }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lint = useRef(new Compartment());
@@ -131,6 +166,7 @@ export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = 
         theme.current.of(dark ? oneDark : []),
         lintGutter(),
         lint.current.of([]),
+        inlineField,
         EditorState.tabSize.of(2),
         keymap.of([
           { key: "Mod-s", run: () => { cbs.current.onSave(); return true; }, preventDefault: true },
@@ -182,6 +218,10 @@ export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = 
   useEffect(() => {
     view.current?.dispatch({ effects: theme.current.reconfigure(dark ? oneDark : []) });
   }, [dark]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: setInline.of(inline ?? []) });
+  }, [inline, path]);
 
   useEffect(() => {
     const v = view.current;

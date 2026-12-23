@@ -16,7 +16,7 @@ const waitTerm = (s, timeout = 120000) => page.waitForFunction((s) => (document.
 const typeTerm = async (s) => { await page.click(".terminal"); await page.keyboard.type(s); await page.keyboard.press("Enter"); };
 
 try {
-  await page.goto(url);
+  await page.goto(new URL("?project", url).href);
   await page.waitForSelector(".app", { timeout: 300000 });
   await typeTerm("opam update && opam install either");
   await waitTerm("installed either", 600000);

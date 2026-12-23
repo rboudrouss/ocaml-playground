@@ -13,9 +13,9 @@ const deflate = async (text: string) => toBase64Url(await pipe(new TextEncoder()
 const inflate = async (s: string) => new TextDecoder().decode(await pipe(fromBase64Url(s), new DecompressionStream("deflate-raw")));
 
 export type Shared = { active: string | null; files: [string, string][] };
-export type LinkParams = { open: string[]; pkg: string[]; file?: string | null };
+export type LinkParams = { open: string[]; pkg: string[]; file?: string | null; repl?: boolean };
 
-const linkParams = ["open", "pkg", "file", "temp", "example", "embed"];
+const linkParams = ["open", "pkg", "file", "temp", "example", "embed", "repl", "project"];
 
 export const validPath = (p: string) =>
   p.length > 0 && !p.startsWith("/") && p.split("/").every((s) => s !== "" && s !== "." && s !== "..");
@@ -26,6 +26,7 @@ export async function shareUrl(shared: Shared, params: LinkParams, base = locati
   for (const o of params.open) url.searchParams.append("open", o);
   for (const p of params.pkg) url.searchParams.append("pkg", p);
   if (params.file) url.searchParams.set("file", params.file);
+  if (params.repl) url.searchParams.set("repl", "");
   url.hash = shared.files.length ? `files=${await deflate(JSON.stringify(shared))}` : "";
   return url.href;
 }
@@ -57,6 +58,7 @@ export const link = {
   file: query.get("file"),
   example: query.get("example"),
   files: /^#files=/.test(location.hash),
+  mode: (query.has("repl") ? "repl" : query.has("project") ? "project" : null) as "repl" | "project" | null,
 };
 
 export const temporary =
