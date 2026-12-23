@@ -479,6 +479,13 @@ let copy_file ?(exec = false) src dst =
   write_file ~perm:(if exec then 0o755 else 0o644) dst (read_file src);
   dst
 
+let native_only file =
+  let stem = Filename.remove_extension file in
+  match Filename.extension file with
+  | ".cmx" | ".cmxa" | ".cmxs" | ".opt" | ".native" -> true
+  | ".a" | ".o" | ".lib" | ".obj" -> Sys.file_exists (stem ^ ".cma") && not (Sys.file_exists (stem ^ ".cmxa"))
+  | _ -> false
+
 let dot_install name build_dir =
   let f = build_dir ^/ (name ^ ".install") in
   if not (Sys.file_exists f) then []
@@ -486,8 +493,11 @@ let dot_install name build_dir =
     let module I = OpamFile.Dot_install in
     let inst = I.read (OpamFile.make (OpamFilename.of_string f)) in
     let place ?exec dir (src, dst) =
-      let s = build_dir ^/ OpamFilename.Base.to_string src.c in
-      if src.optional && not (Sys.file_exists s) then []
+      let rel = OpamFilename.Base.to_string src.c in
+      let s = build_dir ^/ rel in
+      if Sys.file_exists s then ()
+      else if not (src.optional || native_only s) then fail "%s: %s.install lists %s, which the build did not make" name name rel;
+      if not (Sys.file_exists s) then []
       else (
         let d =
           match dst with
