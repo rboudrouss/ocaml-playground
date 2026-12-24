@@ -51,6 +51,7 @@ try {
   await waitTerm('[1,"two"]');
   step("yojson used");
   await page.click(".tree-row:has-text('hello.ml')");
+  await page.waitForFunction(() => document.querySelector(".cm-content")?.textContent?.includes("let greet"), null, { timeout: 20000 });
   await page.click(".cm-content");
   await page.keyboard.press("Control+End");
   await page.keyboard.type("\nlet broken : int = \"no\"\n");
