@@ -15,11 +15,13 @@ The OCaml compiler and toplevel, dune, ocaml-lsp, a shell and an `opam` that bui
 
 ## Browser support
 
-The site needs WebAssembly memory64 and JSPI:
+The site needs WebAssembly JSPI, and memory64 for the main build:
 
 - Chrome or Edge 137+
 - Firefox 153+
-- Safari and iOS are not supported yet (no memory64 in stable Safari).
+- Safari 27+ and iOS 27+ have JSPI but no memory64 yet: they get the compatibility mode.
+
+In compatibility mode the programs are built for wasm32. OCaml is then a 32-bit OCaml: `int` has 31 bits (`max_int` is 2³⁰−1), arrays hold at most about 4 million elements, strings at most 16 MB, and packages that need a 64-bit `int` fail to build. Installed packages are kept apart from those of the main build. `?wasm32` forces this mode in any browser.
 
 The programs share half of the device's memory, 4 GB at most.
 
@@ -57,6 +59,7 @@ Available commands include `ocaml`, `ocamlc`, `ocamllex`, `ocamlyacc`, `dune`, `
 | `?repl`, `?project` | Open the REPL or the files |
 | `?temp` | Open a temporary session with the starter project |
 | `?embed` | Show only the editor and the terminal, for an iframe |
+| `?wasm32` | Use the compatibility mode (wasm32 programs) |
 
 `?open` and `?pkg` can be repeated. A link opens a temporary session that leaves the saved files untouched. *Keep a copy* adds its files to them.
 
@@ -83,9 +86,10 @@ Downloads from opam.ocaml.org and most source hosts go through a CORS proxy (`we
 ### Building
 
 ```sh
-make       # build the programs into out/
-make dev   # run the IDE at http://127.0.0.1:5190/
-make site  # build the static site into web/dist
+make         # build the programs into out/
+make compat  # build the wasm32 programs into out/wasm32/ (TARGET=wasm32)
+make dev     # run the IDE at http://127.0.0.1:5190/
+make site    # build the static site into web/dist
 ```
 
 The top of the `Makefile` lists all targets and variables (`SWITCH`, `EMSDK`, `BUILD`, `JOBS`…). An untracked `config.mk` may set the variables. LLVM is by far the longest build and needs the most disk.
@@ -97,6 +101,8 @@ make test                         # the kernel and the tools in node
 make test-pkgs PKGS="zarith ..."  # package installs in node
 make e2e                          # the IDE in Chromium with Playwright
 ```
+
+`make test TARGET=wasm32` runs the node tests on the wasm32 programs.
 
 ### Repository layout
 
@@ -114,7 +120,7 @@ make e2e                          # the IDE in Chromium with Playwright
 
 `make deploy` uploads the programs to the R2 bucket `ocaml-wasm` and deploys the site and its proxy as the Cloudflare Worker `ocaml-playground`.
 
-GitHub Actions builds and tests every push and deploys `main`. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets. A push that changes only the site redeploys it with the programs already deployed.
+GitHub Actions builds and tests every push, for wasm64 and wasm32, and deploys `main`. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets. A push that changes only the site redeploys it with the programs already deployed.
 
 ## License
 
