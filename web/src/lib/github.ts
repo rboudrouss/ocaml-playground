@@ -44,7 +44,7 @@ export async function latestCommit(owner: string, repo: string, ref = "HEAD"): P
   if (r.status === 404 || r.status === 422)
     throw new Error(ref === "HEAD" ? `${owner}/${repo} is not a public GitHub repository` : `${owner}/${repo}@${ref} not found`);
   if (r.status === 403 || r.status === 429)
-    throw new Error(`GitHub refuses more requests for now (HTTP ${r.status}). Give a tag or a commit, as owner/repo@ref`);
+    throw new Error(`GitHub is limiting requests (HTTP ${r.status}). Try again later, or give a commit hash with owner/repo@commit`);
   if (!r.ok) throw new Error(`GitHub answered HTTP ${r.status}`);
   const sha = (await r.text()).trim();
   if (!isCommit(sha)) throw new Error(`GitHub gave no commit for ${owner}/${repo}@${ref}`);

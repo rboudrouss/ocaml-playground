@@ -38,8 +38,8 @@ export function ImportDialog({ proxy, onClose, onImport }: Props) {
         <input className="field" autoFocus placeholder="owner/repo, owner/repo@ref:folder, a GitHub URL, or an archive URL"
           value={spec} onChange={(e) => setSpec(e.target.value)} disabled={!!busy} />
         <p className="hint">
-          A GitHub repository, at its default branch unless a branch, a tag or a commit follows <code>@</code>, or one of its
-          folders after <code>:</code>. Also the URL of a zip, tar or tar.gz archive. The files go to a new folder.
+          Add <code>@</code> and a branch, tag or commit to leave the default branch, and <code>:</code> and a path to take one
+          folder. Archives can be zip, tar or tar.gz. The files go into a new folder.
         </p>
         {error && <p className="error">{error}</p>}
         <div className="dialog-actions">

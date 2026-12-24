@@ -24,9 +24,9 @@ const names: Record<string, string> = {
 const replShortcuts: [string, string][] = [
   ["Ctrl+Enter", "Run the file from the start"],
   ["Shift+Enter", "Evaluate the selection or the line"],
-  ["Enter, Shift+Enter", "In the prompt: evaluate, new line"],
+  ["Enter, Shift+Enter", "Evaluate, new line in the prompt"],
   ["Up, Down", "History of the prompt"],
-  ["Ctrl+C", "In the prompt: interrupt the evaluation"],
+  ["Ctrl+C", "Interrupt the evaluation from the prompt"],
 ];
 
 const shortcuts: [string, string][] = [
@@ -37,8 +37,8 @@ const shortcuts: [string, string][] = [
   ["F12, Ctrl+click", "Go to definition"],
   ["F8, Shift+F8", "Next, previous problem"],
   ["Ctrl+F", "Find, replace"],
-  ["Ctrl+C", "Interrupt the terminal's program, again if it does not stop"],
-  ["Ctrl+D", "End of input: leaves the toplevel"],
+  ["Ctrl+C", "Interrupt the program in the terminal, press again if it does not stop"],
+  ["Ctrl+D", "Leave the toplevel"],
   ["Up, Down", "History, one per shell and toplevel"],
   ["Ctrl+W, Ctrl+K, Ctrl+U", "Delete a word, to the end, to the start"],
   ["Ctrl+←, Ctrl+→", "Move by word"],
@@ -94,8 +94,8 @@ export function AboutPanel({ temporary, theme, setTheme, proxy, setProxy, versio
       <div className="about-body">
         <section>
           <p>
-            OCaml in the browser: the compiler, dune, opam, ocaml-lsp-server, clang and a POSIX shell, compiled to WebAssembly and
-            run in the page. Nothing runs on a server: your files and packages stay in this browser.
+            The OCaml compiler, dune, opam, ocaml-lsp-server, clang and a shell, compiled to WebAssembly and run in the page.
+            There is no server. Your files and packages stay in this browser.
           </p>
           <p className="links">
             <a href={repo} target="_blank" rel="noreferrer">Source <ExternalLink size={11} /></a>

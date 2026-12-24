@@ -177,7 +177,7 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
       if (f && !halted) for (const l of libsOf(f.pkgs)) n[l] = { state: "error", message: f.message };
       return n;
     });
-    if (halted) { i.end("error", `Stopped: ${missing.join(", ")} not installed`); return false; }
+    if (halted) { i.end("error", `Stopped before installing ${missing.join(", ")}`); return false; }
     if (f) { i.end("error", f.message); return false; }
     const now = (await kernel.packages()).installed;
     await writeLibs(libsRef.current);
@@ -441,9 +441,9 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
           onScroll={(e) => { const el = e.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
           {blocks.length === 0 && !running && (
             <div className="repl-help">
-              <p><kbd>Ctrl+Enter</kbd> runs the file: the value of each phrase shows here and next to its line.</p>
-              <p><kbd>Shift+Enter</kbd> evaluates the selection, or the line, in the same session. So does the prompt below.</p>
-              <p>Add a library above: it is installed from opam for you.</p>
+              <p><kbd>Ctrl+Enter</kbd> runs the file and shows the value of each phrase here and next to its line.</p>
+              <p><kbd>Shift+Enter</kbd> evaluates the selection or the current line in the same session, like the prompt below.</p>
+              <p>Libraries added above are installed from opam.</p>
             </div>
           )}
           {blocks.map((b) => <BlockView key={b.key} b={b} onGoto={(line) => setGoto((g) => ({ line, col: 0, n: (g?.n ?? 0) + 1 }))} />)}

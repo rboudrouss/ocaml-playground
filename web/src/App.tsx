@@ -183,7 +183,7 @@ export function App() {
     if (p.names.length === 0 && (await runLogged(["opam", "update"], "/work")).code !== 0) return;
     const { code } = await runLogged(["opam", "install", ...missing], "/work");
     setPkgVersion((v) => v + 1);
-    if (code !== 0) notify(`Installing ${missing.join(" ")} failed, see the output`, "error");
+    if (code !== 0) notify(`Installing ${missing.join(" ")} failed. See the output`, "error");
   }, [notify, runLogged]);
 
   const addProject = useCallback(async (p: Project, into = "/work"): Promise<Origin> => {
@@ -222,7 +222,7 @@ export function App() {
         }
       }
       const enc = new TextEncoder();
-      if (link.files && !shared) notify("The files of this link could not be read: it may have been cut", "error");
+      if (link.files && !shared) notify("Could not read the files in this link. It may have been cut off", "error");
       if (shared) await kernel.importFiles("/work", shared.files.map(([path, text]) => ({ path, data: enc.encode(text) })));
       const example = link.example ? examples.find((e) => e.name === link.example) : undefined;
       if (link.example && !example) notify(`No example named ${link.example}`, "error");
@@ -263,7 +263,7 @@ export function App() {
       const requested = [...link.pkg, ...(example?.pkg ?? [])];
       const named = new Set(requested.map((n) => n.split(".")[0]));
       const pkgs = [...outdated.filter((n) => !named.has(n.split(".")[0])), ...requested];
-      if (outdated.length) notify("OCaml changed since your packages were built: they are being installed again");
+      if (outdated.length) notify("OCaml was updated since your packages were built. Reinstalling them");
       if (pkgs.length) await installPackages(pkgs);
       lsp.onDiagnostics = (uri, ds) => setLspDiags((m) => ({ ...m, [pathOf(uri)]: ds.map((d) => fromLsp(pathOf(uri), d)) }));
       setLspState("starting");
@@ -578,7 +578,7 @@ export function App() {
     }
   };
   const leave = () => {
-    if (edited && !confirm("Leave this session? Its files and your changes in it will be lost.")) return;
+    if (edited && !confirm("Leave this session? Its files and your changes will be lost.")) return;
     leaving.current = true;
     location.href = withoutLink();
   };
@@ -667,7 +667,7 @@ export function App() {
           <>
             <button disabled={busy} onClick={build} title="dune build (Ctrl+B)"><Hammer size={14} /> Build</button>
             <button disabled={busy} onClick={run} title="Build and run the executable (Ctrl+Enter)"><Play size={14} /> Run</button>
-            <button onClick={() => toplevel()} title="OCaml toplevel with the project's libraries (Shift+Enter in the editor sends the selection)"><SquareTerminal size={14} /> Toplevel</button>
+            <button onClick={() => toplevel()} title="OCaml toplevel with the project's libraries. Shift+Enter in the editor sends the selection to it"><SquareTerminal size={14} /> Toplevel</button>
           </>
         )}
         {!link.embed && <button onClick={() => setDialog("share")} title="A link to these files"><Share2 size={14} /> Share</button>}
@@ -677,7 +677,7 @@ export function App() {
             {lspState === "starting" ? <><Loader2 className="spin" size={12} /> starting ocaml-lsp</> : lspState === "ready" ? "ocaml-lsp" : lspState === "failed" ? "ocaml-lsp failed" : ""}
           </span>
           {newVersion && (
-            <button className="badge" title="A new version is downloaded: reload to use it" onClick={async () => {
+            <button className="badge" title="A new version is ready. Reload to use it" onClick={async () => {
               if (temporary && edited && !confirm("Reloading loses this temporary session. Reload?")) return;
               await saveAll();
               await repl.current?.save();

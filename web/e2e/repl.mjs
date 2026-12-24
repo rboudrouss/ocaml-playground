@@ -66,7 +66,7 @@ try {
   await page.keyboard.press("Control+Enter");
   await waitResults("+ dune build", 300000);
   await page.click(".topbar button:has-text('Stop')");
-  await waitResults("Stopped: core not installed", 30000);
+  await waitResults("Stopped before installing core", 30000);
   await page.waitForSelector(".topbar button:has-text('Run')", { timeout: 10000 });
   if (await page.$(".chip.error")) throw new Error("the stopped library is marked as failed");
   await page.click(".chip:has-text('core') svg:last-child");

@@ -118,8 +118,8 @@ export function ShareDialog({ active, project, origins, prepare, onClose, repl =
       <More
         more={
           <>
-            <p><b>Link</b> opens OCaml Web with what is checked below, in a temporary session. The files travel inside the link, after its <code>#</code>, and are never uploaded.</p>
-            <p><b>Embed</b> gives an <code>&lt;iframe&gt;</code> to paste in another site, such as a course or a blog. It shows the editor and the terminal, keeps its files in memory and saves nothing in the visitor's browser.</p>
+            <p><b>Link</b> opens what is checked below in a temporary session. The files are stored in the link itself, after the <code>#</code>, and never sent to a server.</p>
+            <p><b>Embed</b> gives an <code>&lt;iframe&gt;</code> for another page, a course or a blog for example. It saves nothing in the visitor's browser.</p>
           </>
         }
       >
@@ -134,11 +134,11 @@ export function ShareDialog({ active, project, origins, prepare, onClose, repl =
       </div>
       {error && <p className="error">{error}</p>}
       {tooLong && <p className="error">Browsers cannot open links over 2 MB. Share fewer files, or download them as a zip.</p>}
-      {!tooLong && url.length > longUrl && <p className="warn">Chat apps, mail and some sites may cut links over 8 KB ({Math.round(url.length / 1024)} KB here).</p>}
+      {!tooLong && url.length > longUrl && <p className="warn">Chat apps and mail may cut links over 8 KB. This one is {Math.round(url.length / 1024)} KB.</p>}
 
       {repl ? (
         <>
-          <More more={<p>The text of the REPL, run when the link opens. Unchecked, the link opens the REPL on its starter file.</p>}>
+          <More more={<p>Runs when the link opens. Without it the visitor gets the default REPL file.</p>}>
             <h4>Files</h4>
           </More>
           <div className="share-options">
@@ -157,7 +157,7 @@ export function ShareDialog({ active, project, origins, prepare, onClose, repl =
         </>
       ) : (
         <>
-          <More more={<p>The link opens these files in a temporary session: the visitor's own files are not touched, and the Temporary session button lets them keep a copy. Binary files are left out{result?.binaries ? ` (${result.binaries} here)` : ""}.</p>}>
+          <More more={<p>The visitor's own files are not touched. They can keep a copy of these with the Opened from a link button. Binary files are left out{result?.binaries ? ` (${result.binaries} here)` : ""}.</p>}>
             <h4>Files</h4>
           </More>
           <div className="share-options column">
@@ -177,7 +177,7 @@ export function ShareDialog({ active, project, origins, prepare, onClose, repl =
             </label>
           </div>
           {related && (
-            <More more={<p>The link fetches the GitHub repositories these files were opened from again, with one <code>?open=</code> each, and carries only the files changed since: it stays short whatever their size.</p>}>
+            <More more={<p>The link downloads the GitHub repositories these files come from, with one <code>?open=</code> each, and only carries the files you changed. It stays short even for a big repository.</p>}>
               <label><input type="checkbox" checked={useOpen} onChange={(e) => setUseOpen(e.target.checked)} /> Repositories by reference</label>
             </More>
           )}
@@ -189,7 +189,7 @@ export function ShareDialog({ active, project, origins, prepare, onClose, repl =
             </More>
           )}
           {(related || pkgsShown) && (
-            <More more={<p>The link names the commit of each repository and the version of each package installed here, so that everyone gets the same code. Without it, the link takes the latest ones when it opens.</p>}>
+            <More more={<p>The link gives the commit of each repository and the version of each package, so everyone gets the same code. Otherwise it takes the latest ones.</p>}>
               <label><input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} /> Pin commits and versions</label>
             </More>
           )}
@@ -202,8 +202,8 @@ export function ShareDialog({ active, project, origins, prepare, onClose, repl =
 function PackagesInfo() {
   return (
     <>
-      <p>When the link opens, opam installs the packages the visitor does not have yet. They are built from source in the page, which takes from a few seconds to a few minutes each.</p>
-      <p>Packages the visitor already has are reused as they are, in the version they have, without being built again. Those installed by a link are not kept after the tab closes.</p>
+      <p>Packages the visitor does not have yet are built from source when the link opens. Each takes a few seconds to a few minutes.</p>
+      <p>Packages they already have are reused as is, in the version they have. Packages installed by a link are gone once the tab closes.</p>
     </>
   );
 }

@@ -22,13 +22,13 @@ export function SessionBadge({ repl, onKeep, onDownload, onLeave }: Props) {
         <div className="popover">
           <p>
             {repl
-              ? "This code comes from a link and is not saved: closing the tab loses it and your changes. Your own REPL file is untouched."
-              : "These files come from a link and are not saved: closing the tab loses them and your changes. Your own files are untouched."}
+              ? "This code comes from a link and is not saved. Closing the tab loses it along with your changes. Your own REPL file is untouched."
+              : "These files come from a link and are not saved. Closing the tab loses them along with your changes. Your own files are untouched."}
           </p>
           <button className="primary" disabled={busy} onClick={() => { setBusy(true); onKeep().finally(() => setBusy(false)); }}>
             {repl ? "Make it my REPL file" : "Add them to my files"}
           </button>
-          {repl && <span className="hint">Your current REPL file is kept, in Project mode.</span>}
+          {repl && <span className="hint">Your current REPL file stays available in Project mode.</span>}
           <button onClick={onDownload}>{repl ? "Download the file" : "Download as zip"}</button>
           <button onClick={onLeave}>{repl ? "Back to my REPL file" : "Back to my files"}</button>
         </div>
