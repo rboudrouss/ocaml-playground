@@ -302,19 +302,23 @@ jobs:
           run-id: ${{ needs.plan.outputs.deployed-run }}
           github-token: ${{ github.token }}
       - if: needs.plan.outputs.redo == 'site'
+        working-directory: web
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DEPLOYED: ${{ runner.temp }}/deployed/version.json
         run: |
+          pnpm install --frozen-lockfile
           node --input-type=module -e '
-            import { mkdir, readFile, writeFile } from "node:fs/promises";
+            import { execFileSync } from "node:child_process";
+            import { mkdirSync, readFileSync } from "node:fs";
             import { dirname } from "node:path";
-            import { assets } from "./web/assets.mjs";
-            const { programs } = JSON.parse(await readFile(process.env.DEPLOYED, "utf8"));
+            import { assets } from "./assets.mjs";
+            const { programs } = JSON.parse(readFileSync(process.env.DEPLOYED, "utf8"));
             for (const [name, src] of Object.entries(assets)) {
-              const r = await fetch(programs.assets[name]);
-              if (!r.ok) throw new Error(`${programs.assets[name]}: ${r.status}`);
-              await mkdir(dirname(src), { recursive: true });
-              await writeFile(src, Buffer.from(await r.arrayBuffer()));
+              mkdirSync(dirname(`../${src}`), { recursive: true });
+              execFileSync("pnpm", ["exec", "wrangler", "r2", "object", "get", `ocaml-wasm${new URL(programs.assets[name]).pathname}`,
+                "--remote", "--file", `../${src}`], { stdio: "inherit" });
             }'
       - name: Playwright
         env:
