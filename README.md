@@ -31,7 +31,7 @@ The page opens on the REPL: one OCaml file, evaluated phrase by phrase in a topl
 | Shift+Enter | evaluates the selection, or the line, in the current session |
 | Prompt | evaluates an expression in the current session. Enter evaluates, Shift+Enter adds a line, Up and Down go through its history |
 | *Stop*, Ctrl+C in the prompt | interrupts the evaluation, ends the session if it does not stop |
-| Libraries | *Add* installs an opam package and loads its library, so does a `#require "name"` line in the file |
+| Libraries | *Add* installs an opam package and loads its library, so does a `#require "name"` line in the file. The packages installed elsewhere are there too, removing one removes its package |
 
 ppx rewriters are not applied in the REPL. *Project* switches to the files, dune projects and the terminal.
 

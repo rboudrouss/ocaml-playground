@@ -128,14 +128,16 @@ async function interfacesDigest() {
 }
 
 function restoreIndexOnly(archive) {
-  const packages = [];
+  const versions = new Map();
+  const roots = new Set();
   const dec = new TextDecoder();
   untar(archive, (e) => {
-    const version = e.path.match(/^opam\/\.ow\/installed\/([^/]+)\/version$/);
-    if (version) packages.push(`${version[1]}.${dec.decode(e.data).trim()}`);
+    const [, name, file] = e.path.match(/^opam\/\.ow\/installed\/([^/]+)\/(version|root)$/) ?? [];
+    if (file === 'version') versions.set(name, dec.decode(e.data).trim());
+    if (file === 'root') roots.add(name);
     if (e.path === 'opam/.ow/index.tar.gz') write('/opam/.ow/index.tar.gz', e.data);
   });
-  return packages;
+  return [...versions].filter(([n]) => roots.size === 0 || roots.has(n)).map(([n, v]) => `${n}.${v}`);
 }
 
 async function restore() {
@@ -298,10 +300,12 @@ const api = {
   packages() {
     const names = ls('/opam/repo/packages');
     const installed = {};
+    const roots = [];
     for (const n of ls('/opam/.ow/installed')) {
       try { installed[n] = FS.readFile(`/opam/.ow/installed/${n}/version`, { encoding: 'utf8' }).trim(); } catch (e) {}
+      if (!baseInstalled.has(n) && exists(`/opam/.ow/installed/${n}/root`)) roots.push(n);
     }
-    return { names, installed, base: [...baseInstalled] };
+    return { names, installed, base: [...baseInstalled], roots };
   },
   executables(root) {
     const out = [];

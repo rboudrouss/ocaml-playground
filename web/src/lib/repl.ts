@@ -48,28 +48,37 @@ export const packageOf = (lib: string) => {
 };
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// the library_kind of a findlib package in a META file
-const metaKind = (meta: string, path: string[]) => {
+const metaLines = (meta: string, path: string[]) => {
   const stack: string[] = [];
+  const lines: string[] = [];
   for (const line of meta.split("\n")) {
     const open = /^\s*package\s+"([^"]+)"\s*\(/.exec(line);
     if (open) stack.push(open[1]);
     else if (/^\s*\)/.test(line)) stack.pop();
-    else if (stack.join(".") === path.join(".")) {
-      const m = /^\s*library_kind\s*=\s*"([^"]*)"/.exec(line);
-      if (m) return m[1];
-    }
+    else if (stack.join(".") === path.join(".")) lines.push(line);
   }
-  return "";
+  return lines;
 };
+const metaKind = (meta: string, path: string[]) =>
+  metaLines(meta, path).map((l) => /^\s*library_kind\s*=\s*"([^"]*)"/.exec(l)?.[1]).find((k) => k !== undefined) ?? "";
+
+const readPackageFile = async (pkg: string, file: string) => {
+  const path = `/opam/lib/${pkg}/${file}`;
+  return (await kernel.exists(path)) ? kernel.read(path) : "";
+};
+
 // a ppx rewriter or deriver, which dune applies instead of linking
 async function isPpx(lib: string) {
   const pkg = packageOf(lib);
   if (!pkg) return false;
-  const dir = `/opam/lib/${pkg}`;
-  const read = async (f: string) => ((await kernel.exists(`${dir}/${f}`)) ? kernel.read(`${dir}/${f}`) : "");
-  if (new RegExp(`\\(name ${escape(lib)}\\)\\s*\\(kind ppx_`).test(await read("dune-package"))) return true;
-  return metaKind(await read("META"), lib.split(".").slice(1)).startsWith("ppx_");
+  if (new RegExp(`\\(name ${escape(lib)}\\)\\s*\\(kind ppx_`).test(await readPackageFile(pkg, "dune-package"))) return true;
+  return metaKind(await readPackageFile(pkg, "META"), lib.split(".").slice(1)).startsWith("ppx_");
+}
+
+export async function hasOwnLibrary(pkg: string) {
+  const dune = await readPackageFile(pkg, "dune-package");
+  if (dune) return new RegExp(`\\(library\\s*\\(name ${escape(pkg)}\\)`).test(dune);
+  return metaLines(await readPackageFile(pkg, "META"), []).some((l) => /^\s*(archive|requires)\s*[(=]/.test(l));
 }
 
 export async function writeLibs(libs: string[]) {

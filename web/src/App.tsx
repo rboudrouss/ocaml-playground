@@ -723,7 +723,7 @@ export function App() {
         )}
         {replShown && (
           <Repl ref={repl} visible={inRepl} dark={theme === "dark"} lspDiags={lspDiags[SCRATCH_FILE] ?? []}
-            autoRun={link.mode === "repl" && link.files} exclusive={exclusive} notify={notify}
+            autoRun={link.mode === "repl" && link.files} packagesVersion={pkgVersion} exclusive={exclusive} notify={notify}
             onEdited={() => setEdited(true)} onPackages={() => setPkgVersion((v) => v + 1)} onRunning={setReplRunning} />
         )}
         <div className="center" style={{ display: inRepl ? "none" : undefined }}>

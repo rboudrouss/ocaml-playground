@@ -1,7 +1,7 @@
 export type Entry = { name: string; path: string; dir: boolean; children?: Entry[] };
 import type { FileEntry } from "./files";
 
-export type Packages = { names: string[]; installed: Record<string, string>; base: string[] };
+export type Packages = { names: string[]; installed: Record<string, string>; base: string[]; roots: string[] };
 type Listener = (m: any) => void;
 
 export class KernelClient {

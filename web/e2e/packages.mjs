@@ -33,6 +33,18 @@ try {
   await typeTerm("dune build 2>&1 && ./_build/default/bin/main.exe");
   await waitTerm("1+2+3", 300000);
   step("fmt and cmdliner used");
+
+  await page.click(".topbar button:has-text('REPL')");
+  await page.waitForSelector(".chip:has-text('cmdliner')", { timeout: 60000 });
+  await page.waitForSelector(".chip:has-text('fmt')", { timeout: 20000 });
+  step("the installed packages are libraries of the REPL");
+  await page.click(".activity span[title='Packages']");
+  await page.click(".pkg-row:has(.pkg-name:text-is('fmt'))");
+  await page.click(".pkg-detail button:has-text('Remove')");
+  await page.waitForSelector(".pkg-row:has(.pkg-name:text-is('fmt'))", { state: "detached", timeout: 60000 });
+  await page.waitForSelector(".chip:has-text('fmt')", { state: "detached", timeout: 20000 });
+  if (!(await page.$(".chip:has-text('cmdliner')"))) throw new Error("cmdliner left the REPL with fmt");
+  step("a package removed leaves the REPL");
 } catch (e) {
   console.log("FAILED", e.message);
   console.log("terminal:", (await term()).slice(-2000));

@@ -7,7 +7,7 @@ import { load, store, usePersisted } from "../lib/persist";
 import { temporary } from "../lib/share";
 import type { Diagnostic } from "../lib/diagnostics";
 import {
-  SCRATCH, SCRATCH_FILE, Session, ensureScratch, packageOf, required, resultOf, setupCommand, starter, writeLibs,
+  SCRATCH, SCRATCH_FILE, Session, ensureScratch, hasOwnLibrary, packageOf, required, resultOf, setupCommand, starter, writeLibs,
   type Block, type Message,
 } from "../lib/repl";
 
@@ -16,6 +16,7 @@ export type ReplHandle = { run: () => void; stop: () => void; save: () => Promis
 type Props = {
   visible: boolean;
   autoRun: boolean;
+  packagesVersion: number;
   dark: boolean;
   lspDiags: Diagnostic[];
   exclusive: <T>(f: () => Promise<T>) => Promise<T>;
@@ -42,7 +43,7 @@ let blockKey = 0;
 const key = () => String(++blockKey);
 
 export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
-  const { visible, autoRun, dark, lspDiags, exclusive, notify } = props;
+  const { visible, autoRun, packagesVersion, dark, lspDiags, exclusive, notify } = props;
   const [text, setText] = useState<string | null>(null);
   const [libs, setLibs] = useState<string[]>([]);
   const [libState, setLibState] = useState<Record<string, { state: "installing" | "error"; message?: string }>>({});
@@ -66,6 +67,8 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const scroller = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
+  const knownPackages = useRef<Record<string, string> | null>(null);
+  const syncing = useRef(Promise.resolve());
   const cbs = useRef(props);
   cbs.current = props;
 
@@ -344,8 +347,38 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
     await applyLibs(libsRef.current.filter((l) => l !== lib));
     setLibState((s) => { const n = { ...s }; delete n[lib]; return n; });
     session.current?.kill();
+    const pkg = packageOf(lib);
+    if (pkg && (await kernel.packages()).roots.includes(pkg) && !libsRef.current.some((l) => packageOf(l) === pkg)) {
+      const i = info(`Removing ${pkg}`);
+      const r = await exclusive(() => exec(["opam", "remove", pkg], "/work", i.log));
+      cbs.current.onPackages();
+      i.end(r.code === 0 ? "ok" : "error", r.code === 0 ? firstLine(r.log.trim().split("\n").pop() ?? "") : `Removing ${pkg} failed`);
+    }
     merlin();
   };
+
+  const syncLibs = async () => {
+    if (runningRef.current) return;
+    const p = await kernel.packages();
+    const before = knownPackages.current;
+    knownPackages.current = p.installed;
+    const removed = (l: string) => {
+      const pkg = packageOf(l);
+      return !!pkg && before?.[pkg] !== undefined && p.installed[pkg] === undefined;
+    };
+    const kept = libsRef.current.filter((l) => !removed(l));
+    const added: string[] = [];
+    for (const r of p.roots) if (!kept.some((l) => packageOf(l) === r) && (await hasOwnLibrary(r))) added.push(r);
+    if (kept.length === libsRef.current.length && !added.length) return;
+    await applyLibs([...kept, ...added]);
+    session.current?.kill();
+    merlin();
+  };
+  const loaded = text !== null;
+  useEffect(() => {
+    if (loaded && !running) syncing.current = syncing.current.then(syncLibs).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, running, packagesVersion]);
 
   const runRef = useRef(run);
   runRef.current = run;
