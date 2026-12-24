@@ -5,14 +5,15 @@ import { SinkEnd, SourceEnd } from '../kernel/kernel.mjs';
 import { boot, defaultEnv } from '../kernel/boot.mjs';
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+const out = process.env.OW_OUT || path.join(root, 'out');
 
 export async function load(name) {
-  const factory = (await import(path.join(root, 'out/wasm', name + '.js'))).default;
-  const module = await WebAssembly.compile(fs.readFileSync(path.join(root, 'out/wasm', name + '.wasm')));
+  const factory = (await import(path.join(out, 'wasm', name + '.js'))).default;
+  const module = await WebAssembly.compile(fs.readFileSync(path.join(out, 'wasm', name + '.wasm')));
   return { factory, module };
 }
 
-export async function makeKernel({ bundles = ['base', 'cc'].map((b) => path.join(root, `out/bundle/${b}.tar.gz`)).filter((f) => fs.existsSync(f)) } = {}) {
+export async function makeKernel({ bundles = ['base', 'cc'].map((b) => path.join(out, `bundle/${b}.tar.gz`)).filter((f) => fs.existsSync(f)) } = {}) {
   return boot({ load, bundles: bundles.map((f) => new Uint8Array(fs.readFileSync(f))) });
 }
 

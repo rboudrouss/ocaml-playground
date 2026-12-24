@@ -13,7 +13,7 @@ const check = (name, ok, detail = '') => {
 writeTree(k.rootFS, '/work/flow', {
   'lines.ml': 'let () = for _ = 1 to 300_000 do print_endline "hello world" done\n',
   'spam.ml': 'let () = while true do print_endline "spam" done\n',
-  'big.ml': 'let big = Array.make 200_000_000 0.\nlet () = print_float big.(0)\n',
+  'big.ml': 'let big = List.init 200 (fun _ -> Array.make 1_000_000 0.)\nlet () = print_float (List.hd big).(0)\n',
 });
 const c = await run(k, ['sh', '-c', 'for p in lines spam big; do ocamlc $p.ml -o $p.byte || exit 1; done'], { cwd: '/work/flow' });
 check('ocamlc', c.code === 0, c.err);

@@ -297,7 +297,7 @@ let installed () =
 (* variables *)
 
 let global_var = function
-  | "arch" -> Some (S "wasm64")
+  | "arch" -> Some (S (if Sys.word_size = 64 then "wasm64" else "wasm32"))
   | "os" -> Some (S "linux")
   | "os-distribution" | "os-family" -> Some (S "ocaml-web")
   | "os-version" -> Some (S "1")

@@ -1,7 +1,7 @@
 # ocaml-web: an OCaml IDE in the browser, its programs built to WebAssembly with ocaml-emcc
 # (https://github.com/rboudrouss/ocaml-emcc) and run by a JavaScript kernel (kernel/).
 #
-#   make             the kernel's programs and images in out/
+#   make             the kernel's programs and images in out/ (TARGET=wasm32: out/wasm32/)
 #   make runtime     ocamlrun, chost, the kernel's C wrappers and the REPL's toplevel
 #   make ocamlc      the page's ocamlc (deps/ocaml)
 #   make tools       ocamlyacc, make, sed, gawk, coreutils, grep, diffutils, findutils and dash
@@ -11,6 +11,7 @@
 #   make lsp         ocaml-lsp-server (deps/ocaml-lsp-server)
 #   make clibs       the C libraries of the page's cc (gmp, mpfr, zlib...), with ocaml-emcc's recipes
 #   make bundle      the images of /opam and of the C headers
+#   make compat      make TARGET=wasm32: the programs for browsers without memory64
 #   make dev         the IDE at http://127.0.0.1:$(PORT)/
 #   make site        the static site in web/dist
 #   make deploy      out/ to the R2 bucket and the site to Cloudflare Workers (README.md)
@@ -30,7 +31,7 @@ SHELL := bash
 .ONESHELL:
 .DELETE_ON_ERROR:
 .SECONDEXPANSION:
-.PHONY: all runtime ocamlc tools llvm dune opam lsp clibs bundle index dev site deploy test test-pkgs e2e env clean distclean
+.PHONY: all compat runtime ocamlc tools llvm dune opam lsp clibs bundle index dev site deploy test test-pkgs e2e env clean distclean
 
 all: runtime ocamlc tools llvm dune opam lsp clibs bundle
 
@@ -52,6 +53,24 @@ BUILD ?= $(CURDIR)/_build
 JOBS ?= $(shell echo $$(( ($$(nproc) + 1) / 2 )))
 NICE ?= nice -n 19
 PORT ?= 5190
+# wasm64 (memory64, the 63-bit ints of the host) or wasm32 (31-bit ints, for browsers without
+# memory64), each with its own build and output directories
+TARGET ?= wasm64
+
+ifeq ($(TARGET),wasm64)
+OUT := out
+WASM_M := -m64
+MAXIMUM_MEMORY := 16GB
+else ifeq ($(TARGET),wasm32)
+override BUILD := $(BUILD)/wasm32
+OUT := out/wasm32
+WASM_M :=
+MAXIMUM_MEMORY := 4GB
+else
+$(error TARGET is wasm64 or wasm32)
+endif
+export OW_TARGET := $(TARGET)
+export OW_OUT := $(CURDIR)/$(OUT)
 
 OPAM_SWITCH_PREFIX := $(shell opam var prefix --switch=$(SWITCH))
 export OPAMSWITCH := $(SWITCH)
@@ -64,7 +83,7 @@ export PATH := $(if $(EXTRA_PATH),$(EXTRA_PATH):)$(if $(NODE_DIR),$(NODE_DIR):)$
 SRC := $(BUILD)/src
 OBJ := $(BUILD)/obj
 export DL := $(BUILD)/dl
-WASM := out/wasm
+WASM := $(OUT)/wasm
 INDEX := $(BUILD)/index.tar.gz
 FETCH = scripts/fetch.sh $(@D) $($*_URL) $($*_SHA) deps/$*/patches
 
@@ -92,18 +111,18 @@ KERNEL_FLAGS := -sMODULARIZE=1 -sEXPORT_ES6=1 -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
 # an OCaml program, linked with $(OBJ)/ow.o
 OCAML_LINK_FLAGS := $(KERNEL_FLAGS) $(addprefix -Wl$(comma)--wrap=,$(WRAPPED))
 # a C program, linked with $(OBJ)/libow_posix.a
-C_LINK_FLAGS := -m64 -O2 -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=16GB -sSTACK_SIZE=8MB -sJSPI \
+C_LINK_FLAGS := $(WASM_M) -O2 -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=$(MAXIMUM_MEMORY) -sSTACK_SIZE=8MB -sJSPI \
   $(KERNEL_FLAGS) $(addprefix -Wl$(comma)--wrap=,$(WRAPPED_LIBC))
 # a C program that forks: ASYNCIFY instead of JSPI, the kernel copies its memory
 C_FORK_LINK_FLAGS := $(subst -sJSPI,-sASYNCIFY -sASYNCIFY_STACK_SIZE=1048576,$(C_LINK_FLAGS)) \
   -Wl,--wrap=fork -Wl,--wrap=vfork
-# ocaml-emcc's C flags for wasm64, computed once
-OE_CFLAGS = $(eval OE_CFLAGS := $$(or $$(shell env PATH='$$(PATH)' EMSDK=$$(EMSDK) OPAMSWITCH=$$(SWITCH) ocaml-emcc --target wasm64 env --cflags),$$(error ocaml-emcc env --cflags failed)))$(OE_CFLAGS)
+# ocaml-emcc's C flags for the target, computed once
+OE_CFLAGS = $(eval OE_CFLAGS := $$(or $$(shell env PATH='$$(PATH)' EMSDK=$$(EMSDK) OPAMSWITCH=$$(SWITCH) ocaml-emcc --target $(TARGET) env --cflags),$$(error ocaml-emcc env --cflags failed)))$(OE_CFLAGS)
 C_CFLAGS = $(filter-out -pthread -fPIC,$(OE_CFLAGS))
 
 ## The runtime ###############################################################
 
-runtime: $(WASM)/ocamlrun.wasm $(WASM)/chost.wasm out/empty.so out/ocaml/repl.byte
+runtime: $(WASM)/ocamlrun.wasm $(WASM)/chost.wasm $(OUT)/empty.so $(OUT)/ocaml/repl.byte
 
 $(OBJ)/ow_posix.o: runtime/ow_posix.c runtime/ow.h
 	mkdir -p $(@D)
@@ -114,7 +133,7 @@ $(OBJ)/ow_caml.o: runtime/ow.c runtime/ow.h
 	emcc $(OE_CFLAGS) -c $< -o $@
 
 # ocaml-emcc's interpreter, polling the kernel (deps/ocamlrun)
-OCAML_RUNTIME = $(OPAM_SWITCH_PREFIX)/emcc-sysroot/wasm64/build/ocaml/runtime
+OCAML_RUNTIME = $(OPAM_SWITCH_PREFIX)/emcc-sysroot/$(TARGET)/build/ocaml/runtime
 $(OBJ)/interp.o: $(OCAML_RUNTIME)/interp.c deps/ocamlrun/interp-poll.patch
 	rm -rf $(OBJ)/interp
 	mkdir -p $(OBJ)/interp/runtime
@@ -124,7 +143,7 @@ $(OBJ)/interp.o: $(OCAML_RUNTIME)/interp.c deps/ocamlrun/interp-poll.patch
 	  -Dcaml_bytecode_interpreter=__wrap_caml_bytecode_interpreter -c $(OBJ)/interp/runtime/interp.c -o $@
 
 $(OBJ)/ow.o: $(OBJ)/ow_caml.o $(OBJ)/ow_posix.o $(OBJ)/interp.o
-	emcc -m64 -r $^ -o $@
+	emcc $(WASM_M) -r $^ -o $@
 
 $(OBJ)/libow_posix.a: $(OBJ)/ow_posix.o
 	rm -f $@
@@ -134,13 +153,13 @@ $(OBJ)/chost.o: runtime/chost.c
 	mkdir -p $(@D)
 	emcc $(filter-out -pthread,$(OE_CFLAGS)) -c $< -o $@
 
-out/empty.so:
+$(OUT)/empty.so:
 	mkdir -p $(@D) $(OBJ)
 	echo 'int ow_empty_side_module;' > $(OBJ)/empty.c
-	emcc -m64 -sSIDE_MODULE=1 -O2 $(OBJ)/empty.c -o $@
+	emcc $(WASM_M) -sSIDE_MODULE=1 -O2 $(OBJ)/empty.c -o $@
 
 # the REPL's toplevel, bytecode of the host switch
-out/ocaml/repl.byte: runtime/repl.ml
+$(OUT)/ocaml/repl.byte: runtime/repl.ml
 	mkdir -p $(OBJ)/repl $(@D)
 	cp $< $(OBJ)/repl/
 	cd $(OBJ)/repl
@@ -153,9 +172,9 @@ $(OBJ)/launcher.bc: runtime/launcher.ml
 	ocamlfind ocamlc -linkall -package unix,str,threads.posix,runtime_events,dynlink -linkpkg launcher.ml -o launcher.bc
 
 # the symbols of the C library, which ocamlrun and chost export to the side modules built in the page
-PIC := $(EMSDK)/upstream/emscripten/cache/sysroot/lib/wasm64-emscripten/pic
+PIC := $(EMSDK)/upstream/emscripten/cache/sysroot/lib/$(TARGET)-emscripten/pic
 $(OBJ)/libc-symbols: $(OBJ)/ow_posix.o
-	embuilder --pic --wasm64 build libc libdlmalloc libclang_rt.builtins-legacysjlj
+	embuilder --pic $(if $(WASM_M),--wasm64) build libc libdlmalloc libclang_rt.builtins-legacysjlj
 	$(EMSDK)/upstream/bin/llvm-nm --defined-only --extern-only --format=just-symbols \
 	  $(PIC)/libc.a $(PIC)/libdlmalloc.a $(PIC)/libclang_rt.builtins-legacysjlj.a \
 	  | grep -v ':$$' | sort -u > $@
@@ -164,7 +183,7 @@ $(OBJ)/libc-symbols: $(OBJ)/ow_posix.o
 $(WASM)/ocamlrun.wasm: $(OBJ)/launcher.bc $(OBJ)/ow.o $(OBJ)/libc-symbols runtime/exports.py $(KERNEL_JS)
 	mkdir -p $(@D)
 	link() {
-	  $(NICE) ocaml-emcc --target wasm64 link $(OBJ)/launcher.bc -o $(WASM)/ocamlrun.js --interpreted --dynlink --jspi \
+	  $(NICE) ocaml-emcc --target $(TARGET) link $(OBJ)/launcher.bc -o $(WASM)/ocamlrun.js --interpreted --dynlink --jspi \
 	    -l $(OBJ)/ow.o -- -sEXPORT_NAME=createOcamlrun $(OCAML_LINK_FLAGS) "$$@"
 	}
 	link >/dev/null 2>&1 || true
@@ -174,7 +193,7 @@ $(WASM)/ocamlrun.wasm: $(OBJ)/launcher.bc $(OBJ)/ow.o $(OBJ)/libc-symbols runtim
 $(WASM)/chost.wasm: $(OBJ)/chost.o $(OBJ)/ow_posix.o $(OBJ)/libc-symbols runtime/exports.py $(KERNEL_JS)
 	mkdir -p $(@D)
 	python3 runtime/exports.py chost $(OBJ)/libc-symbols "$(WRAPPED_LIBC)" > $(OBJ)/chost-exports.json
-	$(NICE) emcc -m64 -O2 -fwasm-exceptions -sSUPPORT_LONGJMP=wasm $(OBJ)/chost.o $(OBJ)/ow_posix.o $(C_LINK_FLAGS) \
+	$(NICE) emcc $(WASM_M) -O2 -fwasm-exceptions -sSUPPORT_LONGJMP=wasm $(OBJ)/chost.o $(OBJ)/ow_posix.o $(C_LINK_FLAGS) \
 	  -sMAIN_MODULE=2 -sEXPORTED_FUNCTIONS=@$(OBJ)/chost-exports.json -o $(WASM)/chost.js
 
 ## OCaml (deps/ocaml) ########################################################
@@ -183,10 +202,10 @@ ocaml_VERSION := 5.5.2
 ocaml_URL := https://github.com/ocaml/ocaml/releases/download/$(ocaml_VERSION)/ocaml-$(ocaml_VERSION).tar.gz
 ocaml_SHA := bb3ffef5e4fce4f04915b9f254f570663311e1f227fd669aa87a5ef7de9a1523
 
-ocamlc: out/ocaml/ocamlc.byte
+ocamlc: $(OUT)/ocaml/ocamlc.byte
 
 # The switch's configuration without a native compiler
-out/ocaml/ocamlc.byte: $(SRC)/ocaml/.fetched
+$(OUT)/ocaml/ocamlc.byte: $(SRC)/ocaml/.fetched
 	cd $(SRC)/ocaml
 	unset MAKEFLAGS MFLAGS MAKELEVEL
 	./configure -q --prefix=$(OPAM_SWITCH_PREFIX) --docdir=$(OPAM_SWITCH_PREFIX)/doc/ocaml \
@@ -194,9 +213,9 @@ out/ocaml/ocamlc.byte: $(SRC)/ocaml/.fetched
 	  --enable-runtime-search-target=fallback --disable-warn-error --disable-native-compiler
 	$(NICE) make -j$(JOBS) coldstart
 	$(NICE) make -j$(JOBS) ocamlc
-	mkdir -p $(CURDIR)/out/ocaml
-	cp ocamlc $(CURDIR)/out/ocaml/ocamlc.byte
-	cp Makefile.config $(CURDIR)/out/ocaml/Makefile.config
+	mkdir -p $(CURDIR)/$(OUT)/ocaml
+	cp ocamlc $(CURDIR)/$(OUT)/ocaml/ocamlc.byte
+	cp Makefile.config $(CURDIR)/$(OUT)/ocaml/Makefile.config
 
 ## C programs ################################################################
 
@@ -252,7 +271,7 @@ dash_LINK := $(C_FORK_LINK_FLAGS)
 define gnu
 $(1)_OUT := $$(foreach p,$$($(1)_PROGRAMS),$(WASM)/$$(notdir $$(p)).wasm)
 $$($(1)_OUT) &: $(SRC)/$(1)/.fetched $(OBJ)/libow_posix.a scripts/autotool.sh $(KERNEL_JS)
-	$$($(1)_ENV) POSIX=$(OBJ)/libow_posix.a JOBS=$(JOBS) LINK_FLAGS='$$(or $$($(1)_LINK),$$(C_LINK_FLAGS))' \
+	$$($(1)_ENV) TARGET=$(TARGET) WASM_M='$(WASM_M)' POSIX=$(OBJ)/libow_posix.a JOBS=$(JOBS) LINK_FLAGS='$$(or $$($(1)_LINK),$$(C_LINK_FLAGS))' \
 	  $(NICE) scripts/autotool.sh $(SRC)/$(1) $(BUILD)/$(1) $(WASM) '$$($(1)_PROGRAMS)' $$($(1)_CONFIGURE)
 endef
 $(foreach t,$(GNU),$(eval $(call gnu,$(t))))
@@ -265,10 +284,10 @@ llvm_VERSION := 23.1.8
 llvm_URL := https://github.com/llvm/llvm-project/releases/download/llvmorg-$(llvm_VERSION)/llvm-project-$(llvm_VERSION).src.tar.xz
 llvm_SHA := 3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433
 LLVM_TOOLS := clang lld llvm-ar
-LLVM_FLAGS := -m64 -fwasm-exceptions -sSUPPORT_LONGJMP=wasm
+LLVM_FLAGS := $(WASM_M) -fwasm-exceptions -sSUPPORT_LONGJMP=wasm
 TBLGEN := $(BUILD)/llvm-tblgen
 
-llvm: $(LLVM_TOOLS:%=$(WASM)/%.wasm) out/clang-resource/stddef.h
+llvm: $(LLVM_TOOLS:%=$(WASM)/%.wasm) $(OUT)/clang-resource/stddef.h
 
 # tblgen for the host, which the build for wasm runs
 $(TBLGEN)/bin/clang-tblgen: $(SRC)/llvm/.fetched
@@ -279,12 +298,12 @@ $(TBLGEN)/bin/clang-tblgen: $(SRC)/llvm/.fetched
 	$(NICE) ninja -C $(TBLGEN) -j $(JOBS) llvm-tblgen clang-tblgen llvm-min-tblgen
 	touch $@
 
-$(LLVM_TOOLS:%=$(WASM)/%.wasm) out/clang-resource/stddef.h &: $(TBLGEN)/bin/clang-tblgen $(OBJ)/libow_posix.a $(KERNEL_JS)
+$(LLVM_TOOLS:%=$(WASM)/%.wasm) $(OUT)/clang-resource/stddef.h &: $(TBLGEN)/bin/clang-tblgen $(OBJ)/libow_posix.a $(KERNEL_JS)
 	emcmake cmake -G Ninja -S $(SRC)/llvm/llvm -B $(BUILD)/llvm -Wno-dev -DCMAKE_BUILD_TYPE=Release \
 	  -DCMAKE_C_FLAGS="$(LLVM_FLAGS)" -DCMAKE_CXX_FLAGS="$(LLVM_FLAGS)" \
 	  -DCMAKE_EXE_LINKER_FLAGS="$(LLVM_FLAGS) $(OBJ)/libow_posix.a $(C_LINK_FLAGS) -sSTACK_SIZE=16MB -sINITIAL_MEMORY=64MB" \
 	  -DLLVM_ENABLE_PROJECTS="clang;lld" -DLLVM_TARGETS_TO_BUILD=WebAssembly -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
-	  -DLLVM_DEFAULT_TARGET_TRIPLE=wasm64-unknown-emscripten -DLLVM_HOST_TRIPLE=wasm64-unknown-emscripten \
+	  -DLLVM_DEFAULT_TARGET_TRIPLE=$(TARGET)-unknown-emscripten -DLLVM_HOST_TRIPLE=$(TARGET)-unknown-emscripten \
 	  -DLLVM_TABLEGEN=$(TBLGEN)/bin/llvm-tblgen -DCLANG_TABLEGEN=$(TBLGEN)/bin/clang-tblgen \
 	  -DLLVM_NATIVE_TOOL_DIR=$(TBLGEN)/bin \
 	  -DLLVM_ENABLE_THREADS=OFF -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF \
@@ -302,8 +321,8 @@ $(LLVM_TOOLS:%=$(WASM)/%.wasm) out/clang-resource/stddef.h &: $(TBLGEN)/bin/clan
 	  cp -L $(BUILD)/llvm/bin/$$t.js $(WASM)/$$t.js
 	  cp $(BUILD)/llvm/bin/$$t.wasm $(WASM)/$$t.wasm
 	done
-	rm -rf out/clang-resource
-	cp -r $(BUILD)/llvm/lib/clang/$(firstword $(subst ., ,$(llvm_VERSION)))/include out/clang-resource
+	rm -rf $(OUT)/clang-resource
+	cp -r $(BUILD)/llvm/lib/clang/$(firstword $(subst ., ,$(llvm_VERSION)))/include $(OUT)/clang-resource
 
 ## OCaml programs ############################################################
 
@@ -319,7 +338,7 @@ lsp: $(WASM)/ocamllsp.wasm
 
 $(WASM)/dune.wasm: $(SRC)/dune/.fetched $(OBJ)/ow.o $(KERNEL_JS)
 	cd $(SRC)/dune
-	$(NICE) ocaml-emcc --target wasm64 build $(CURDIR)/$(WASM)/dune.js --exe bin/main --interpreted --jspi \
+	$(NICE) ocaml-emcc --target $(TARGET) build $(CURDIR)/$(WASM)/dune.js --exe bin/main --interpreted --jspi \
 	  -l $(OBJ)/ow.o -- -sEXPORT_NAME=createDune $(OCAML_LINK_FLAGS)
 
 # lev's bindings to libev replaced by an implementation on Unix.select
@@ -328,7 +347,7 @@ $(WASM)/ocamllsp.wasm: $(SRC)/ocaml-lsp-server/.fetched $(wildcard deps/ocaml-ls
 	rm -f $$lev/lev_stubs.c $$lev/config.h
 	cp deps/ocaml-lsp-server/lev/lev.ml deps/ocaml-lsp-server/lev/lev.mli $$lev/
 	cd $(SRC)/ocaml-lsp-server
-	$(NICE) ocaml-emcc --target wasm64 build $(CURDIR)/$(WASM)/ocamllsp.js --exe ocaml-lsp-server/bin/main \
+	$(NICE) ocaml-emcc --target $(TARGET) build $(CURDIR)/$(WASM)/ocamllsp.js --exe ocaml-lsp-server/bin/main \
 	  --interpreted --jspi -l $(OBJ)/ow.o -- -sEXPORT_NAME=createOcamllsp $(OCAML_LINK_FLAGS)
 
 OPAM_PORTS := -sUSE_ZLIB=1 -sUSE_BZIP2=1
@@ -339,7 +358,7 @@ $(OBJ)/unpack.o: opam-wasm/unpack.c
 
 $(WASM)/opam.wasm: $(wildcard opam-wasm/bin/*) opam-wasm/dune-project $(OBJ)/unpack.o $(OBJ)/ow.o $(KERNEL_JS)
 	cd opam-wasm
-	$(NICE) ocaml-emcc --target wasm64 build $(CURDIR)/$(WASM)/opam.js --exe bin/main --interpreted --jspi \
+	$(NICE) ocaml-emcc --target $(TARGET) build $(CURDIR)/$(WASM)/opam.js --exe bin/main --interpreted --jspi \
 	  -l $(OBJ)/ow.o -l $(OBJ)/unpack.o -- -sEXPORT_NAME=createOpam $(OPAM_PORTS) $(OCAML_LINK_FLAGS)
 
 ## C libraries ###############################################################
@@ -352,19 +371,19 @@ CLIBS_DIR := $(BUILD)/clibs
 clibs: $(CLIBS_DIR)/.built
 
 $(CLIBS_DIR)/.built: $(wildcard deps/recipes/*/recipe.sh)
-	$(NICE) ocaml-emcc --target wasm64 --sysroot $(CLIBS_DIR) --recipes $(CURDIR)/deps/recipes install $(CLIBS)
+	$(NICE) ocaml-emcc --target $(TARGET) --sysroot $(CLIBS_DIR) --recipes $(CURDIR)/deps/recipes install $(CLIBS)
 	touch $@
 
 ## Images ####################################################################
 
-bundle: out/bundle/base.tar.gz out/bundle/cc.tar.gz
+bundle: $(OUT)/bundle/base.tar.gz $(OUT)/bundle/cc.tar.gz
 
 # /opam: the switch's compiler, stdlib and dune libraries
-out/bundle/base.tar.gz: bundle/make.mjs bundle/host.mjs kernel/tar.mjs out/ocaml/ocamlc.byte out/ocaml/repl.byte out/empty.so $(wildcard deps/packages/*/*.patch)
+$(OUT)/bundle/base.tar.gz: bundle/make.mjs bundle/host.mjs kernel/tar.mjs $(OUT)/ocaml/ocamlc.byte $(OUT)/ocaml/repl.byte $(OUT)/empty.so $(wildcard deps/packages/*/*.patch)
 	node bundle/make.mjs $@
 
 # the C headers of the page's clang, and the C libraries
-out/bundle/cc.tar.gz: bundle/cc.mjs kernel/cc.mjs kernel/tar.mjs out/clang-resource/stddef.h $(CLIBS_DIR)/.built
+$(OUT)/bundle/cc.tar.gz: bundle/cc.mjs kernel/cc.mjs kernel/tar.mjs $(OUT)/clang-resource/stddef.h $(CLIBS_DIR)/.built
 	node bundle/cc.mjs $@ $(CLIBS_DIR) $(CLIBS)
 
 ## The site ##################################################################
@@ -381,7 +400,10 @@ site: all web/node_modules/.modules.yaml
 	cd web
 	$(PNPM) run build
 
-deploy: all web/node_modules/.modules.yaml
+compat:
+	$(MAKE) TARGET=wasm32 all
+
+deploy: all compat web/node_modules/.modules.yaml
 	cd web
 	$(PNPM) run deploy
 
@@ -407,7 +429,7 @@ test-pkgs: all $(INDEX)
 	PKGS="$(PKGS)" OW_INDEX=$(INDEX) node tests/t-pkgs.mjs
 
 E2E_URL ?=
-e2e: all web/node_modules/.modules.yaml
+e2e: all compat web/node_modules/.modules.yaml
 	url=$(E2E_URL)
 	if [ -z "$$url" ]; then
 	  url=http://127.0.0.1:$(PORT)/
