@@ -37,14 +37,17 @@ try {
 
   await page.click(".tree-row:has-text('hello.ml')");
   await page.click(".topbar button:has-text('Share')");
-  await page.click(".share-options label:has-text('This file')");
   await page.waitForFunction(() => document.querySelector(".share-url textarea")?.value.includes("#files="));
+  const projectLink = await page.inputValue(".share-url textarea");
+  await page.click(".share-options label:has-text('Its dune project')");
+  await page.waitForFunction((l) => ![l, ""].includes(document.querySelector(".share-url textarea")?.value ?? ""), projectLink);
   const fileLink = await page.inputValue(".share-url textarea");
   if (!fileLink.includes("file=hello%2Flib%2Fhello.ml")) throw new Error(`no ?file in ${fileLink}`);
-  await page.click(".share-options label:has-text('Its dune project')");
-  await page.waitForFunction((l) => ![l, ""].includes(document.querySelector(".share-url textarea")?.value ?? ""), fileLink);
-  const projectLink = await page.inputValue(".share-url textarea");
-  if ((await page.evaluate(() => navigator.clipboard.readText())) !== projectLink) throw new Error("the link was not copied");
+  if (fileLink.length >= projectLink.length) throw new Error("the file's link is not shorter than its project's");
+  await page.click(".share-options label:has-text('This file')");
+  await page.waitForFunction(() => !(document.querySelector(".share-url textarea")?.value ?? "#files=").includes("#files="));
+  const emptyLink = await page.inputValue(".share-url textarea");
+  if ((await page.evaluate(() => navigator.clipboard.readText())) !== emptyLink) throw new Error("the link was not copied");
   await page.keyboard.press("Escape");
   step("share links made and copied");
 
