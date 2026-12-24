@@ -1,7 +1,10 @@
 open OpamTypes
 
-external gunzip : string -> string = "ow_gunzip"
-external bunzip2 : string -> string = "ow_bunzip2"
+type buffer = (char, Bigarray.int8_unsigned_elt, Bigarray.c_layout) Bigarray.Array1.t
+
+external gunzip : string -> buffer = "ow_gunzip"
+external bunzip2 : string -> buffer = "ow_bunzip2"
+external buffer_sub : buffer -> int -> int -> string = "ow_buffer_sub"
 external inflate_raw : string -> string = "ow_inflate_raw"
 
 let ( ^/ ) = Filename.concat
@@ -127,13 +130,13 @@ let pax_records s =
   in
   try go 0 [] with _ -> []
 
-let untar data =
-  let len = String.length data in
+let untar (data : buffer) =
+  let len = Bigarray.Array1.dim data in
   let zero pos =
-    let rec go i = i = 512 || (data.[pos + i] = '\000' && go (i + 1)) in
+    let rec go i = i = 512 || (data.{pos + i} = '\000' && go (i + 1)) in
     go 0
   in
-  let field pos off n = strip_nul (String.sub data (pos + off) n) in
+  let field pos off n = strip_nul (buffer_sub data (pos + off) n) in
   let long_name = ref None
   and long_link = ref None
   and pax_path = ref None
@@ -141,12 +144,12 @@ let untar data =
   let rec loop pos acc =
     if pos + 512 > len || zero pos then List.rev acc
     else (
-      let size = octal (String.sub data (pos + 124) 12) in
-      let body () = String.sub data (pos + 512) size in
+      let size = octal (buffer_sub data (pos + 124) 12) in
+      let body () = buffer_sub data (pos + 512) size in
       let next = pos + 512 + ((size + 511) / 512 * 512) in
       let header_name =
         let n = field pos 0 100 in
-        if String.sub data (pos + 257) 5 = "ustar" then (
+        if buffer_sub data (pos + 257) 5 = "ustar" then (
           let p = field pos 345 155 in
           if p = "" then n else p ^ "/" ^ n)
         else n
@@ -155,7 +158,7 @@ let untar data =
       let link =
         Option.value !pax_link ~default:(Option.value !long_link ~default:(field pos 157 100))
       in
-      match data.[pos + 156] with
+      match data.{pos + 156} with
       | 'L' ->
         long_name := Some (strip_nul (body ()));
         loop next acc
@@ -178,7 +181,7 @@ let untar data =
         pax_link := None;
         let kind =
           match typ with
-          | '0' | '\000' | '7' -> Some (File (body (), octal (String.sub data (pos + 100) 8) land 0o111 <> 0))
+          | '0' | '\000' | '7' -> Some (File (body (), octal (buffer_sub data (pos + 100) 8) land 0o111 <> 0))
           | '5' -> Some Dir
           | '2' -> Some (Symlink link)
           | '1' -> Some (Hardlink link)
@@ -245,7 +248,7 @@ let extract ?(strip = true) file dst =
     else if starts "BZh" then untar (bunzip2 data)
     else if starts "PK\003\004" then unzip data
     else if starts "\xfd7zXZ" then fail "%s: xz archives are not supported" file
-    else untar data
+    else untar (Bigarray.Array1.init Char C_layout (String.length data) (String.get data))
   in
   let strip =
     match entries with
