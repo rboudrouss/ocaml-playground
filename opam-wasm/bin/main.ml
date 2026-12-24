@@ -672,6 +672,8 @@ let parse_request s =
       , Some (`Eq, OpamPackage.Version.of_string (String.sub s (i + 1) (String.length s - i - 1))) )
     | None -> OpamPackage.Name.of_string s, None)
 
+let root_marker n = installed_dir ^/ n ^/ "root"
+
 let uninstall n =
   let d = installed_dir ^/ n in
   String.split_on_char '\n' (read_file (d ^/ "files"))
@@ -708,7 +710,11 @@ let install args =
   let dry = List.mem "--dry-run" args in
   let requests = List.filter (fun a -> a <> "" && a.[0] <> '-') args |> List.map parse_request in
   if requests = [] then fail "install: no package given";
+  let requested = List.map (fun (n, _) -> OpamPackage.Name.to_string n) requests in
+  let is_root n = List.mem n requested || Sys.file_exists (root_marker n) in
   let pkgs, inst = solve requests in
+  if not dry then
+    List.iter (fun n -> if Sys.file_exists (installed_dir ^/ n) then write_file (root_marker n) "") requested;
   let inst_set = OpamPackage.Set.of_list (List.map fst inst) in
   let todo = List.filter (fun p -> not (OpamPackage.Set.mem p inst_set)) pkgs in
   if todo = [] then say "Nothing to do."
@@ -733,8 +739,11 @@ let install args =
     if not dry then
       List.iter
         (fun p ->
-          if List.mem_assoc p reinstalled then uninstall (OpamPackage.name_to_string p);
-          build_and_install versions p (opam_of p))
+          let n = OpamPackage.name_to_string p in
+          let root = is_root n in
+          if List.mem_assoc p reinstalled then uninstall n;
+          build_and_install versions p (opam_of p);
+          if root then write_file (root_marker n) "")
         todo)
 
 
