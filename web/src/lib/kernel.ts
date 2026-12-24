@@ -1,5 +1,6 @@
 export type Entry = { name: string; path: string; dir: boolean; children?: Entry[] };
 import type { FileEntry } from "./files";
+import { target } from "./wasm";
 
 export type Packages = { names: string[]; installed: Record<string, string>; base: string[]; roots: string[] };
 type Listener = (m: any) => void;
@@ -35,7 +36,7 @@ export class KernelClient {
     return () => this.listeners.delete(l);
   }
 
-  start = (proxy: string, temporary: boolean) => this.call<string[]>("start", { proxy, temporary });
+  start = (proxy: string, temporary: boolean) => this.call<string[]>("start", { proxy, temporary, target });
   tree = (dir: string) => this.call<Entry[]>("tree", dir);
   read = (path: string) => this.call<string>("read", path);
   write = (path: string, text: string) => this.call<void>("write", path, text);

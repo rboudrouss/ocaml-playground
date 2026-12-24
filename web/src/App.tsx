@@ -23,6 +23,7 @@ import { examples, type Example } from "./lib/examples";
 import { load, store, usePersisted } from "./lib/persist";
 import { systemTheme, type Theme } from "./lib/theme";
 import { update, useUpdate } from "./lib/update";
+import { target } from "./lib/wasm";
 
 const fromLsp = (file: string, d: LspDiagnostic): Diagnostic => ({
   file,
@@ -212,6 +213,7 @@ export function App() {
     (async () => {
       const shared = link.files ? await sharedFiles() : null;
       const outdated = await kernel.start(proxy, temporary);
+      if (target === "wasm32") notify("This browser lacks WebAssembly memory64: the programs run in 32-bit mode, where int has 31 bits");
       const opened: Origin[] = [];
       for (const spec of link.open) {
         try {
@@ -641,7 +643,7 @@ export function App() {
       <div className="boot">
         <div className="boot-title">OCaml Web</div>
         {status === "booting" ? <div className="boot-msg"><Loader2 className="spin" size={16} /> {progress}…</div> : <div className="boot-error">{progress}</div>}
-        {status === "error" && <div className="boot-hint">This page needs WebAssembly JSPI and memory64 (Chrome or Edge 137 or later).</div>}
+        {status === "error" && <div className="boot-hint">This page needs WebAssembly JSPI (Chrome or Edge 137, Firefox 153, Safari 27 or later).</div>}
         <Notices notices={notices} onClose={dismiss} />
       </div>
     );

@@ -78,6 +78,7 @@ function kernelAssets(): Plugin {
     closeBundle() {
       if (process.env.VITE_OW_ASSETS) return;
       for (const [name, src] of Object.entries(assets)) {
+        if (!existsSync(join(root, src))) continue;
         const dst = join(outDir, name);
         mkdirSync(dirname(dst), { recursive: true });
         copyFileSync(join(root, src), dst);
@@ -100,7 +101,7 @@ function serviceWorker(): Plugin {
         for (const e of readdirSync(dir, { withFileTypes: true })) {
           const file = join(dir, e.name);
           const path = relative(outDir, file).split(sep).join("/");
-          if (e.isDirectory()) { if (!/^(wasm|bundle)$/.test(path)) walk(file); }
+          if (e.isDirectory()) { if (!/^(wasm|bundle|wasm32)$/.test(path)) walk(file); }
           else if (!/^(sw\.js|version\.json)$/.test(path)) site.push([path === "index.html" ? "" : path, revision(file)]);
         }
       };
