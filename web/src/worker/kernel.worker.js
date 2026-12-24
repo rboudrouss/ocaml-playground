@@ -23,7 +23,9 @@ channel.onmessage = (e) => { if (!temporary && e.data.tab !== tab) post({ t: 'st
 const post = (m) => self.postMessage(m);
 const progress = (msg) => post({ t: 'progress', msg });
 const remote = import.meta.env.VITE_OW_ASSETS ? JSON.parse(import.meta.env.VITE_OW_ASSETS) : {};
-const asset = (p) => remote[p] ?? new URL(base + p, self.location.origin).href;
+let prefix = '';
+const asset = (p) => remote[prefix + p] ?? new URL(base + prefix + p, self.location.origin).href;
+let opamKey = 'opam';
 
 async function load(name) {
   progress(`Loading ${name}`);
@@ -108,8 +110,8 @@ async function saveOpam() {
     for (const f of files) if (exists(f) && !isDir(f)) entries.push({ path: f.slice(1), type: 'file', data: FS.readFile(f), mode: FS.stat(f).mode & 0o777 });
   }
   if (exists('/opam/.ow/index.tar.gz')) entries.push({ path: 'opam/.ow/index.tar.gz', type: 'file', data: FS.readFile('/opam/.ow/index.tar.gz') });
-  await idbPut('opam', await gzip(tar(entries)));
-  await idbPut('opam-interfaces', baseInterfaces);
+  await idbPut(opamKey, await gzip(tar(entries)));
+  await idbPut(`${opamKey}-interfaces`, baseInterfaces);
   channel.postMessage({ tab, what: 'opam' });
 }
 
@@ -141,11 +143,11 @@ function restoreIndexOnly(archive) {
 }
 
 async function restore() {
-  const opam = await idbGet('opam');
+  const opam = await idbGet(opamKey);
   let outdated = [];
   if (opam) {
     const archive = await gunzip(opam);
-    if ((await idbGet('opam-interfaces')) === baseInterfaces) {
+    if ((await idbGet(`${opamKey}-interfaces`)) === baseInterfaces) {
       progress('Restoring installed packages');
       untarInto(FS, archive);
     } else outdated = restoreIndexOnly(archive);
@@ -235,8 +237,9 @@ function foreground(p) {
 }
 
 const api = {
-  async start({ proxy, temporary: t = false }) {
+  async start({ proxy, temporary: t = false, target = 'wasm64' }) {
     temporary = t;
+    if (target === 'wasm32') { prefix = 'wasm32/'; opamKey = 'opam-wasm32'; }
     progress('Downloading the OCaml toolchain');
     const bundles = await Promise.all(['base', 'cc'].map(async (b) => new Uint8Array(await (await fetch(asset(`bundle/${b}.tar.gz`))).arrayBuffer())));
     k = await boot({ load, bundles });
@@ -256,7 +259,9 @@ const api = {
   remove(path) { removeTree(path); saveWorkSoon(); },
   rename(a, b) { FS.rename(a, b); saveWorkSoon(); },
   flush: () => saveWork(),
-  async reset() { await idbPut('work', null); await idbPut('opam', null); await idbPut('opam-interfaces', null); },
+  async reset() {
+    for (const key of ['work', 'opam', 'opam-interfaces', 'opam-wasm32', 'opam-wasm32-interfaces']) await idbPut(key, null);
+  },
   files: (dir) => filesOf(dir),
   importFiles(dir, entries) {
     for (const e of entries) write(`${dir}/${e.path}`, e.data);

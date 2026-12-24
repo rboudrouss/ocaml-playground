@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { kernel } from "../lib/kernel";
 import { clearCaches } from "../lib/update";
+import { jspi, memory64, target } from "../lib/wasm";
 import type { Theme } from "../lib/theme";
 
 const repo = "https://github.com/rboudrouss/ocaml-playground";
@@ -44,14 +45,6 @@ const shortcuts: [string, string][] = [
   ["Ctrl+←, Ctrl+→", "Move by word"],
 ];
 
-const jspi = () => "Suspending" in WebAssembly && "promising" in WebAssembly;
-const memory64 = () => {
-  try {
-    return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 5, 3, 1, 4, 0]));
-  } catch {
-    return false;
-  }
-};
 const size = (n: number) => (n > 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${Math.round(n / (1 << 20))} MB`);
 
 type Props = {
@@ -122,6 +115,7 @@ export function AboutPanel({ temporary, theme, setTheme, proxy, setProxy, versio
             <tbody>
               <tr><td>JSPI</td><td className={jspi() ? "yes" : "no"}>{jspi() ? "yes" : "no"}</td></tr>
               <tr><td>memory64</td><td className={memory64() ? "yes" : "no"}>{memory64() ? "yes" : "no"}</td></tr>
+              <tr><td>Programs</td><td>{target === "wasm64" ? "wasm64" : "wasm32, compatibility mode: 31-bit int"}</td></tr>
               {storage.usage !== undefined && <tr><td>Storage</td><td>{size(storage.usage)}{storage.quota ? ` of ${size(storage.quota)}` : ""}</td></tr>}
               <tr><td>Session</td><td>{temporary ? "temporary, nothing saved" : "saved in this browser"}</td></tr>
               {installed !== null && <tr><td>Packages</td><td>{installed} installed with opam</td></tr>}
