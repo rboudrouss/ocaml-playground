@@ -54,6 +54,7 @@ export const Terminal = forwardRef<TerminalHandle, { visible: boolean; theme: Th
     term.open(host.current!);
     f.fit();
     let pid = -1;
+    let started = Promise.resolve();
     let line = "";
     let cursor = 0;
     let row = 0;
@@ -79,7 +80,8 @@ export const Terminal = forwardRef<TerminalHandle, { visible: boolean; theme: Th
       row = atRow;
     };
 
-    const start = async () => {
+    const start = () => { started = spawn(); };
+    const spawn = async () => {
       if (disposed) return;
       const { pid: p, finished } = await kernel.exec(["sh", "-i", "+m"], (data) => {
         const written = new Promise<void>((r) => term.write(data, r));
@@ -110,7 +112,8 @@ export const Terminal = forwardRef<TerminalHandle, { visible: boolean; theme: Th
       remember(line);
       h = histories[kind].length;
       draft = "";
-      kernel.stdin(pid, line + "\n");
+      const input = line + "\n";
+      started.then(() => kernel.stdin(pid, input));
       prompt = "";
       line = "";
       cursor = 0;
