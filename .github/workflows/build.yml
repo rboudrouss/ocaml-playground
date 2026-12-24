@@ -10,6 +10,7 @@ name: Build
 #   llvm     clang, wasm-ld and llvm-ar, from the cache unless their version or flags changed,
 #            the longest build
 #   build    the other programs and the images, make test
+#            (llvm and build: for wasm64 and for wasm32, the programs of browsers without memory64)
 #   site     the site alone, for a pull request changing only it
 #   deploy   R2 and the Worker, on main
 #   e2e      the site in Chromium, built and served in the runner with the programs of this run
@@ -46,6 +47,8 @@ jobs:
       redo: ${{ steps.plan.outputs.redo }}
       ocaml-emcc: ${{ steps.plan.outputs.ocaml-emcc }}
       deployed-run: ${{ steps.plan.outputs.deployed-run }}
+      llvm-wasm64: ${{ steps.llvm.outputs.wasm64 }}
+      llvm-wasm32: ${{ steps.llvm.outputs.wasm32 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,6 +87,12 @@ jobs:
           echo "ocaml-emcc=$ocaml_emcc" >> "$GITHUB_OUTPUT"
           echo "deployed-run=$run" >> "$GITHUB_OUTPUT"
           echo "redo=$redo" | tee -a "$GITHUB_OUTPUT"
+      # the LLVM part of the Makefile and the emsdk version
+      - id: llvm
+        run: |
+          for t in wasm64 wasm32; do
+            echo "$t=llvm-$t-$({ grep -E '^(llvm|LLVM)_' Makefile; grep -o 'emsdk-[0-9.]*' .github/actions/setup/action.yml; cat deps/llvm/patches/* 2>/dev/null; } | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          done
 
   # Restored from the cache when there, otherwise installed. An install stopped before the end
   # saves what it did, and the next run goes on from there.
@@ -135,23 +144,24 @@ jobs:
     needs: [plan, switch]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    outputs:
-      key: ${{ steps.key.outputs.key }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: wasm64, out: out }
+          - { target: wasm32, out: out/wasm32 }
     steps:
       - uses: actions/checkout@v7
-      # the LLVM part of the Makefile and the emsdk version
-      - id: key
-        run: echo "key=llvm-$({ grep -E '^(llvm|LLVM)_' Makefile; grep -o 'emsdk-[0-9.]*' .github/actions/setup/action.yml; cat deps/llvm/patches/* 2>/dev/null; } | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - id: cached
         if: ${{ !inputs.llvm }}
         uses: actions/cache/restore@v6
         with:
           path: |
-            out/wasm/clang.*
-            out/wasm/lld.*
-            out/wasm/llvm-ar.*
-            out/clang-resource
-          key: ${{ steps.key.outputs.key }}
+            ${{ matrix.out }}/wasm/clang.*
+            ${{ matrix.out }}/wasm/lld.*
+            ${{ matrix.out }}/wasm/llvm-ar.*
+            ${{ matrix.out }}/clang-resource
+          key: ${{ needs.plan.outputs[format('llvm-{0}', matrix.target)] }}
           lookup-only: true
       - if: steps.cached.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup
@@ -159,60 +169,70 @@ jobs:
         uses: ./.github/actions/toolchain
         with:
           ocaml-emcc: ${{ needs.plan.outputs.ocaml-emcc }}
+          target: ${{ matrix.target }}
       - if: steps.cached.outputs.cache-hit != 'true'
-        run: make llvm JOBS=4
+        run: make llvm TARGET=${{ matrix.target }} JOBS=4
       - if: steps.cached.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
-            out/wasm/clang.*
-            out/wasm/lld.*
-            out/wasm/llvm-ar.*
-            out/clang-resource
-          key: ${{ steps.key.outputs.key }}
+            ${{ matrix.out }}/wasm/clang.*
+            ${{ matrix.out }}/wasm/lld.*
+            ${{ matrix.out }}/wasm/llvm-ar.*
+            ${{ matrix.out }}/clang-resource
+          key: ${{ needs.plan.outputs[format('llvm-{0}', matrix.target)] }}
 
   build:
     needs: [plan, llvm]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: wasm64, out: out, build: _build, artifact: programs }
+          - { target: wasm32, out: out/wasm32, build: _build/wasm32, artifact: programs-wasm32 }
     env:
       # the LLVM of the cache, not rebuilt for a change of the kernel's runtime
-      MAKE_LLVM: -o out/wasm/clang.wasm -o out/wasm/lld.wasm -o out/wasm/llvm-ar.wasm -o out/clang-resource/stddef.h
+      MAKE_LLVM: >-
+        TARGET=${{ matrix.target }} -o ${{ matrix.out }}/wasm/clang.wasm -o ${{ matrix.out }}/wasm/lld.wasm
+        -o ${{ matrix.out }}/wasm/llvm-ar.wasm -o ${{ matrix.out }}/clang-resource/stddef.h
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/toolchain
         with:
           ocaml-emcc: ${{ needs.plan.outputs.ocaml-emcc }}
+          target: ${{ matrix.target }}
       - uses: actions/cache/restore@v6
         with:
           path: |
-            out/wasm/clang.*
-            out/wasm/lld.*
-            out/wasm/llvm-ar.*
-            out/clang-resource
-          key: ${{ needs.llvm.outputs.key }}
+            ${{ matrix.out }}/wasm/clang.*
+            ${{ matrix.out }}/wasm/lld.*
+            ${{ matrix.out }}/wasm/llvm-ar.*
+            ${{ matrix.out }}/clang-resource
+          key: ${{ needs.plan.outputs[format('llvm-{0}', matrix.target)] }}
           fail-on-cache-miss: true
       - uses: actions/cache@v6
         with:
-          path: _build/clibs
-          key: clibs-${{ hashFiles('.github/opam/*', 'deps/recipes/**') }}-${{ needs.plan.outputs.ocaml-emcc }}
+          path: ${{ matrix.build }}/clibs
+          key: clibs-${{ matrix.target }}-${{ hashFiles('.github/opam/*', 'deps/recipes/**') }}-${{ needs.plan.outputs.ocaml-emcc }}
       - run: make $MAKE_LLVM JOBS=4
       - run: make $MAKE_LLVM test
       - uses: actions/upload-artifact@v7
         with:
-          name: programs
+          name: ${{ matrix.artifact }}
           path: |
-            out/wasm
-            out/bundle
+            ${{ matrix.out }}/wasm
+            ${{ matrix.out }}/bundle
           retention-days: 7
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: logs
+          name: logs-${{ matrix.target }}
           path: |
-            ~/.opam/ocaml-web/emcc-sysroot/*/build/*/*.log
-            _build/clibs/*/build/*/*.log
+            ~/.opam/ocaml-web/emcc-sysroot/${{ matrix.target }}/build/*/*.log
+            ${{ matrix.build }}/clibs/*/build/*/*.log
 
   site:
     needs: plan
@@ -256,6 +276,11 @@ jobs:
         with:
           name: programs
           path: out
+      - if: needs.plan.outputs.redo == 'all'
+        uses: actions/download-artifact@v8
+        with:
+          name: programs-wasm32
+          path: out/wasm32
       # the programs of the deployed site, for the site only
       - if: needs.plan.outputs.redo == 'site'
         uses: actions/download-artifact@v8
@@ -294,6 +319,11 @@ jobs:
         with:
           name: programs
           path: out
+      - if: needs.plan.outputs.redo == 'all'
+        uses: actions/download-artifact@v8
+        with:
+          name: programs-wasm32
+          path: out/wasm32
       - if: needs.plan.outputs.redo == 'site'
         uses: actions/download-artifact@v8
         with:
@@ -316,6 +346,7 @@ jobs:
             import { assets } from "./assets.mjs";
             const { programs } = JSON.parse(readFileSync(process.env.DEPLOYED, "utf8"));
             for (const [name, src] of Object.entries(assets)) {
+              if (!programs.assets[name]) continue;
               mkdirSync(dirname(`../${src}`), { recursive: true });
               execFileSync("pnpm", ["exec", "wrangler", "r2", "object", "get", `ocaml-wasm${new URL(programs.assets[name]).pathname}`,
                 "--remote", "--file", `../${src}`], { stdio: "inherit" });
