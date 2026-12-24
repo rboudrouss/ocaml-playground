@@ -4,6 +4,7 @@
 #include <zlib.h>
 
 #include <caml/alloc.h>
+#include <caml/bigarray.h>
 #include <caml/fail.h>
 #include <caml/memory.h>
 #include <caml/mlvalues.h>
@@ -36,7 +37,22 @@ static value result(struct out *o)
   return s;
 }
 
-static value zlib_inflate(value v_data, int window_bits)
+/* a char Bigarray, not limited to Sys.max_string_length (16 MB with 32-bit OCaml) */
+static value buffer(struct out *o)
+{
+  if (o->p == NULL) room(o, 1);
+  return caml_ba_alloc_dims(CAML_BA_CHAR | CAML_BA_C_LAYOUT | CAML_BA_MANAGED, 1, o->p, (intnat)o->len);
+}
+
+CAMLprim value ow_buffer_sub(value v_buf, value v_pos, value v_len)
+{
+  CAMLparam1(v_buf);
+  intnat pos = Long_val(v_pos), len = Long_val(v_len);
+  if (pos < 0 || len < 0 || pos > Caml_ba_array_val(v_buf)->dim[0] - len) caml_invalid_argument("buffer_sub");
+  CAMLreturn(caml_alloc_initialized_string(len, (const char *)Caml_ba_data_val(v_buf) + pos));
+}
+
+static value zlib_inflate(value v_data, int window_bits, int as_buffer)
 {
   CAMLparam1(v_data);
   size_t in_len = caml_string_length(v_data);
@@ -67,17 +83,17 @@ static value zlib_inflate(value v_data, int window_bits)
     free(o.p);
     caml_failwith("inflate: corrupted data");
   }
-  CAMLreturn(result(&o));
+  CAMLreturn(as_buffer ? buffer(&o) : result(&o));
 }
 
 CAMLprim value ow_gunzip(value v_data)
 {
-  return zlib_inflate(v_data, 16 + MAX_WBITS);
+  return zlib_inflate(v_data, 16 + MAX_WBITS, 1);
 }
 
 CAMLprim value ow_inflate_raw(value v_data)
 {
-  return zlib_inflate(v_data, -MAX_WBITS);
+  return zlib_inflate(v_data, -MAX_WBITS, 0);
 }
 
 CAMLprim value ow_bunzip2(value v_data)
@@ -110,5 +126,5 @@ CAMLprim value ow_bunzip2(value v_data)
     free(o.p);
     caml_failwith("bunzip2: corrupted data");
   }
-  CAMLreturn(result(&o));
+  CAMLreturn(buffer(&o));
 }
