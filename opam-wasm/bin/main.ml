@@ -405,13 +405,13 @@ let solve requests =
   | Ok pkgs -> prefer constraints pkgs, inst
   | Error d -> fail "no solution:\n%s" (Solver.diagnostics d)
 
-let deps_formula versions pkg opam =
+let deps_formula ?(optional = true) versions pkg opam =
   let env fv =
     match OpamVariable.Full.scope fv, OpamVariable.(to_string (Full.variable fv)) with
     | Global, ("build" | "post" | "test" | "doc" | "dev" | "dev-setup") -> None
     | _ -> package_env ~versions ~self:pkg ~build_dir:"" fv
   in
-  OpamFormula.ands [ OpamFile.OPAM.depends opam; OpamFile.OPAM.depopts opam ]
+  OpamFormula.ands (OpamFile.OPAM.depends opam :: (if optional then [ OpamFile.OPAM.depopts opam ] else []))
   |> OpamFilter.partial_filter_formula env
   |> OpamFilter.filter_deps ~build:true ~post:false ~test:false ~doc:false ~dev:false ~dev_setup:false
        ~default:false
@@ -681,12 +681,28 @@ let uninstall n =
   rm_rf d
 
 let remove args =
+  let names = List.filter (fun a -> a <> "" && a.[0] <> '-') args in
+  List.iter (fun n -> if not (Sys.file_exists (installed_dir ^/ n)) then fail "%s is not installed" n) names;
+  let inst = installed () in
+  let versions = List.map (fun (p, _) -> OpamPackage.name_to_string p, OpamPackage.version_to_string p) inst in
+  let users n =
+    List.filter_map
+      (fun (p, opam) ->
+        let q = OpamPackage.name_to_string p in
+        let needs = List.map OpamPackage.Name.to_string (deps_formula ~optional:false versions p opam) in
+        if (not (List.mem q names)) && List.mem n needs then Some q else None)
+      inst
+  in
   List.iter
     (fun n ->
-      if not (Sys.file_exists (installed_dir ^/ n)) then fail "%s is not installed" n;
-      uninstall n;
-      say "⊘ removed %s" n)
-    (List.filter (fun a -> a <> "" && a.[0] <> '-') args)
+      match users n with
+      | [] ->
+        uninstall n;
+        say "⊘ removed %s" n
+      | us ->
+        (try Sys.remove (root_marker n) with Sys_error _ -> ());
+        say "%s is kept, needed by %s" n (String.concat ", " us))
+    names
 
 let affected versions todo inst =
   let rebuildable (q, _) =
