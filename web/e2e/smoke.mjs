@@ -60,8 +60,9 @@ try {
 } catch (e) {
   console.log("FAILED", e.message);
   console.log("terminal:", (await term()).slice(-1500));
-  console.log("output:", (await page.textContent(".output").catch(() => ""))?.slice(-1500));
+  console.log("output:", (await page.textContent(".output", { timeout: 1000 }).catch(() => ""))?.slice(-1500));
+  console.log("lsp:", await page.textContent(".topbar", { timeout: 1000 }).catch(() => ""));
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, "smoke-failed.png") }).catch(() => {});
 } finally {
-  await page.screenshot({ path: process.env.SCREENSHOT ?? "/tmp/claude-1000/-home-rboudrouss-ocaml-emcc/12c5e6d8-78ec-44de-ac22-b75020a72311/scratchpad/ide.png" });
   await browser.close();
 }

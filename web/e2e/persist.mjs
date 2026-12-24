@@ -40,6 +40,7 @@ try {
 } catch (e) {
   console.log("FAILED", e.message);
   console.log("terminal:", (await term()).slice(-1500));
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, "persist-failed.png") }).catch(() => {});
 } finally {
   await browser.close();
 }
