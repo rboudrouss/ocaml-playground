@@ -115,7 +115,7 @@ export function AboutPanel({ temporary, theme, setTheme, proxy, setProxy, versio
             <tbody>
               <tr><td>JSPI</td><td className={jspi() ? "yes" : "no"}>{jspi() ? "yes" : "no"}</td></tr>
               <tr><td>memory64</td><td className={memory64() ? "yes" : "no"}>{memory64() ? "yes" : "no"}</td></tr>
-              <tr><td>Programs</td><td>{target === "wasm64" ? "wasm64" : "wasm32, compatibility mode: 31-bit int"}</td></tr>
+              <tr><td>Programs</td><td>{target === "wasm64" ? "wasm64" : "wasm32 (compatibility mode, 31-bit int)"}</td></tr>
               {storage.usage !== undefined && <tr><td>Storage</td><td>{size(storage.usage)}{storage.quota ? ` of ${size(storage.quota)}` : ""}</td></tr>}
               <tr><td>Session</td><td>{temporary ? "temporary, nothing saved" : "saved in this browser"}</td></tr>
               {installed !== null && <tr><td>Packages</td><td>{installed} installed with opam</td></tr>}

@@ -213,7 +213,7 @@ export function App() {
     (async () => {
       const shared = link.files ? await sharedFiles() : null;
       const outdated = await kernel.start(proxy, temporary);
-      if (target === "wasm32") notify("This browser lacks WebAssembly memory64: the programs run in 32-bit mode, where int has 31 bits");
+      if (target === "wasm32") notify("This browser has no WebAssembly memory64, so OCaml runs in 32-bit mode with 31-bit ints");
       const opened: Origin[] = [];
       for (const spec of link.open) {
         try {

@@ -15,13 +15,9 @@ The programs are compiled to WebAssembly and run in the page: the OCaml compiler
 
 ## Browser support
 
-The site needs WebAssembly JSPI, and memory64 for the main build:
+The site runs in Chrome or Edge 137+ and Firefox 153+. It needs WebAssembly JSPI and memory64.
 
-- Chrome or Edge 137+
-- Firefox 153+
-- Safari 27+ and iOS 27+ have JSPI but no memory64 yet: they get the compatibility mode.
-
-In compatibility mode the programs are built for wasm32. OCaml is then a 32-bit OCaml: `int` has 31 bits (`max_int` is 2³⁰−1), arrays hold at most about 4 million elements, strings at most 16 MB, and packages that need a 64-bit `int` fail to build. Installed packages are kept apart from those of the main build. `?wasm32` forces this mode in any browser.
+Safari 27+ and iOS 27+ have JSPI but no memory64 yet. They get a compatibility mode with programs built for wasm32, where OCaml is a 32-bit OCaml. `int` has 31 bits (`max_int` is 2³⁰−1), arrays hold about 4 million elements at most and strings 16 MB. Packages that need a 64-bit `int` fail to build. Installed packages are kept apart from those of the main build. `?wasm32` forces this mode in any browser.
 
 The programs share half of the device's memory, 4 GB at most.
 
