@@ -1,26 +1,32 @@
 // cc, gcc: a gcc-style driver over the kernel's clang and wasm-ld.  Objects are
-// wasm64 PIC, libraries and executables are side modules: the C library is the
-// one of the program loading them (ocamlrun, or chost for executables), whose
-// wrapped functions (getpid, waitpid...) runtime/pre.js puts under their names.
+// PIC for the target of the cc image (TARGET_FILE: wasm64 or wasm32), libraries and
+// executables are side modules: the C library is the one of the program loading them
+// (ocamlrun, or chost for executables), whose wrapped functions (getpid, waitpid...)
+// runtime/pre.js puts under their names.
 
 import { JsProgram } from './kernel.mjs';
 
 export const SYSROOT = '/usr/lib/emscripten/sysroot';
 export const RESOURCE_DIR = '/usr/lib/clang/23';
 export const LLVM_BIN = '/usr/lib/llvm/bin';
+export const TARGET_FILE = '/usr/lib/emscripten/target';
 const SYSTEM_LIBS = new Set(['c', 'm', 'dl', 'rt', 'pthread', 'util', 'zstd', 'gcc', 'gcc_s', 'atomic']);
 const WASM_M_FLAGS = /^-m(llvm|simd128|bulk-memory|nontrapping-fptoint|sign-ext|multivalue|reference-types|exception-handling|mutable-globals|tail-call|extended-const)$/;
 
-const compileFlags = [
-  '-target', 'wasm64-unknown-emscripten', `--sysroot=${SYSROOT}`, '-resource-dir', RESOURCE_DIR,
+function target(ctx) {
+  try { return ctx.fs.readFile(TARGET_FILE, { encoding: 'utf8' }).trim(); } catch (e) { return 'wasm64'; }
+}
+
+const compileFlags = (ctx) => [
+  '-target', `${target(ctx)}-unknown-emscripten`, `--sysroot=${SYSROOT}`, '-resource-dir', RESOURCE_DIR,
   '-Xclang', '-iwithsysroot/include/fakesdl', '-Xclang', '-iwithsysroot/include/compat',
   '-fPIC', '-fvisibility=default', '-fwasm-exceptions',
   '-mllvm', '-combiner-global-alias-analysis=false', '-mllvm', '-wasm-enable-sjlj',
   '-mllvm', '-wasm-use-legacy-eh', '-mllvm', '-disable-lsr',
 ];
 
-const linkFlags = [
-  '-mwasm64', '-Bdynamic', '--strip-debug', '-shared', '--no-stack-first', '--extra-features=extended-const',
+const linkFlags = (ctx) => [
+  ...(target(ctx) === 'wasm64' ? ['-mwasm64'] : []), '-Bdynamic', '--strip-debug', '-shared', '--no-stack-first', '--extra-features=extended-const',
   '--unresolved-symbols=import-dynamic', '--export=__wasm_call_ctors', '--export-if-defined=main',
   '--export-if-defined=__main_argc_argv', '--export-if-defined=__original_main',
 ];
@@ -57,7 +63,7 @@ export async function cc(ctx) {
   const clang = `${LLVM_BIN}/clang`;
   if (args.length === 0) { ctx.write(2, 'cc: no input files\n'); return 1; }
   if (args.some((a) => a === '--version' || a === '-v' && args.length === 1 || a.startsWith('-print-') || a.startsWith('-dump')))
-    return run(ctx, [clang, ...compileFlags, ...args]);
+    return run(ctx, [clang, ...compileFlags(ctx), ...args]);
   const compiling = args.some((a) => a === '-c' || a === '-E' || a === '-S' || a === '-M' || a === '-MM' || a === '-fsyntax-only');
   const kept = [];
   for (let i = 0; i < args.length; i++) {
@@ -66,7 +72,7 @@ export async function cc(ctx) {
     if (dropped(a)) continue;
     kept.push(a);
   }
-  if (compiling) return run(ctx, [clang, ...compileFlags, ...kept]);
+  if (compiling) return run(ctx, [clang, ...compileFlags(ctx), ...kept]);
 
   // link: sources compiled first, then wasm-ld
   const out = [];
@@ -90,7 +96,7 @@ export async function cc(ctx) {
   }
   for (const s of sources) {
     const obj = `/tmp/cc-${ctx.proc.pid}-${out.length}.o`;
-    const code = await run(ctx, [clang, ...compileFlags, ...cflags, '-c', s, '-o', obj]);
+    const code = await run(ctx, [clang, ...compileFlags(ctx), ...cflags, '-c', s, '-o', obj]);
     if (code) return code;
     out.push(obj);
   }
@@ -99,7 +105,7 @@ export async function cc(ctx) {
     if (f && f.endsWith('.a')) inputs.push(f);
     else if (!f && !SYSTEM_LIBS.has(l)) { ctx.write(2, `cc: cannot find -l${l}\n`); return 1; }
   }
-  const code = await run(ctx, [`${LLVM_BIN}/wasm-ld`, ...linkFlags, ...out, ...inputs, '-o', output]);
+  const code = await run(ctx, [`${LLVM_BIN}/wasm-ld`, ...linkFlags(ctx), ...out, ...inputs, '-o', output]);
   for (const o of out) try { ctx.fs.unlink(o); } catch (e) {}
   if (code === 0) try { ctx.fs.chmod(abs(ctx, output), 0o755); } catch (e) {}
   return code;
@@ -120,7 +126,7 @@ export async function cpp(ctx) {
   }
   const [input = '-', output] = files;
   const language = options.includes('-x') ? [] : ['-x', 'c'];
-  return run(ctx, [`${LLVM_BIN}/clang`, ...compileFlags, '-E', ...language, ...options, input, ...(output ? ['-o', output] : [])]);
+  return run(ctx, [`${LLVM_BIN}/clang`, ...compileFlags(ctx), '-E', ...language, ...options, input, ...(output ? ['-o', output] : [])]);
 }
 
 export function installCc(kernel) {

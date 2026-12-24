@@ -69,7 +69,7 @@ addToLibrary({
   ow_js_adapt_primitive__sig: 'pp',
   ow_js_adapt_primitive: (p) => {
     var f = getWasmTableEntry(p);
-    return f && f.length === 0 ? addFunction((unit) => f(), 'jj') : p;
+    return f && f.length === 0 ? addFunction((unit) => f(), {{{ MEMORY64 ? "'jj'" : "'ii'" }}}) : p;
   },
 
   ow_js_kill__deps: ['$owErr'],
@@ -87,7 +87,7 @@ addToLibrary({
       var data = Asyncify.currData;
       var id = {{{ makeGetValue('data', C_STRUCTS.asyncify_data_s.rewind_id, 'i32') }}};
       var original = Asyncify.callStackIdToFunc.get(id);
-      return { memory: HEAPU8.slice(), sp, data, id, index: original.name, args: Asyncify.rewindArguments.get(original) };
+      return { memory: HEAPU8.slice(), sp, data, id, index: original.name, args: {{{ MEMORY64 ? 'Asyncify.rewindArguments.get(original)' : 'null' }}} };
     },
     whenDone() {
       return Asyncify.currData ? Asyncify.whenDone() : null;
@@ -102,7 +102,9 @@ addToLibrary({
       Asyncify.callstackFuncToId.set(original, snap.id);
       Asyncify.callStackIdToFunc.set(snap.id, original);
       Asyncify.callStackId = Math.max(Asyncify.callStackId, snap.id + 1);
+#if MEMORY64
       Asyncify.rewindArguments.set(original, snap.args);
+#endif
       Asyncify.currData = snap.data;
       Asyncify.handleSleepReturnValue = 0;
       return new Promise((resolve, reject) => {

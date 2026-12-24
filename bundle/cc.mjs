@@ -5,10 +5,11 @@ import path from 'path';
 import zlib from 'zlib';
 import { execFileSync } from 'child_process';
 import { tar } from '../kernel/tar.mjs';
-import { SYSROOT, RESOURCE_DIR } from '../kernel/cc.mjs';
+import { SYSROOT, RESOURCE_DIR, TARGET_FILE } from '../kernel/cc.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
-const [out = path.join(here, '../out/bundle/cc.tar.gz'), clibs, ...names] = process.argv.slice(2);
+const outDir = process.env.OW_OUT || path.join(here, '../out');
+const [out = path.join(outDir, 'bundle/cc.tar.gz'), clibs, ...names] = process.argv.slice(2);
 const emcc = path.dirname(execFileSync('which', ['emcc']).toString().trim());
 const skipped = /^(c\+\+|SDL2?|GL|GLES2?|GLES3|EGL|KHR|AL|X11|sanitizer|webgpu|compat\/arm_neon\.h)(\/|$)/;
 
@@ -23,7 +24,8 @@ function add(src, dst, rel = '') {
   }
 }
 add(path.join(emcc, 'cache/sysroot/include'), SYSROOT.slice(1) + '/include');
-add(path.join(here, '../out/clang-resource'), RESOURCE_DIR.slice(1) + '/include');
+add(path.join(outDir, 'clang-resource'), RESOURCE_DIR.slice(1) + '/include');
+entries.push({ path: TARGET_FILE.slice(1), type: 'file', data: (process.env.OW_TARGET || 'wasm64') + '\n' });
 
 const headers = {
   gmp: ['gmp.h'],
