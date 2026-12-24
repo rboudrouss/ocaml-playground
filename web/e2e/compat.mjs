@@ -60,7 +60,7 @@ try {
 
   await typeTerm("opam update && opam install zarith");
   await waitTerm("installed zarith", 900000);
-  await typeTerm(`cd /tmp && echo 'let () = print_endline ("Z=" ^ Z.to_string (Z.pow (Z.of_int 2) 100))' > z.ml && ocamlfind ocamlc -package zarith -linkpkg z.ml -o z && ./z`);
+  await typeTerm(`cd /tmp && echo 'let () = print_endline ("Z=" ^ Z.to_string (Z.pow (Z.of_int 2) 100))' > big.ml && ocamlfind ocamlc -package zarith -linkpkg big.ml -o big && ./big`);
   await waitTerm("Z=1267650600228229401496703205376");
   step("zarith installed and used, with gmp");
 } catch (e) {
