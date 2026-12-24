@@ -579,7 +579,6 @@ function LibraryBar({ libs, state, exclusive, onAdd, onRemove }: {
           </span>
         );
       })}
-      {!libs.length && !adding && <span className="muted">only the standard library</span>}
       {adding ? (
         <span className="libpick">
           <input autoFocus value={query} placeholder={fetching ? "Fetching the package list…" : "opam package or library, e.g. yojson"}
