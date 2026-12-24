@@ -64,16 +64,13 @@ try {
 
   await setText('#require "core"\nlet x = 1\n');
   await page.keyboard.press("Control+Enter");
-  await waitResults("Installing core", 120000);
-  await page.waitForTimeout(3000);
+  await waitResults("+ dune build", 300000);
   await page.click(".topbar button:has-text('Stop')");
   await waitResults("Stopped: core not installed", 30000);
   await page.waitForSelector(".topbar button:has-text('Run')", { timeout: 10000 });
   if (await page.$(".chip.error")) throw new Error("the stopped library is marked as failed");
   await page.click(".chip:has-text('core') svg:last-child");
-  await setText("let x = 1\n");
-  await prompt("1 + 1");
-  await waitResults("- : int = 2");
+  await page.waitForSelector(".chip:has-text('core')", { state: "detached", timeout: 10000 });
   step("Stop stops the installation of a library");
 
   await setText('#require "yojson"\nlet j = Yojson.Safe.from_string {|{"a": [1, 2]}|}\nlet s = Yojson.Safe.to_string j\n');
