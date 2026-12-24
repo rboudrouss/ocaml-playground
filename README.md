@@ -2,7 +2,7 @@
 
 An OCaml IDE that runs in the browser, deployed at [ocaml.rboud.com](https://ocaml.rboud.com/).
 
-The programs are compiled to WebAssembly and run in the page: the OCaml compiler and toplevel, dune, ocaml-lsp, a shell, and an `opam` that builds packages from source.
+The OCaml compiler and toplevel, dune, ocaml-lsp, a shell and an `opam` that builds packages from source are compiled to WebAssembly and run in the page.
 
 ## Features
 
