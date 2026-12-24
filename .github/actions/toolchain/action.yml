@@ -1,9 +1,12 @@
 name: Toolchain
-description: The switch from the cache, ocaml-emcc at the given commit, its wasm64 sysroot
+description: The switch from the cache, ocaml-emcc at the given commit, its sysroot for the target
 inputs:
   ocaml-emcc:
     description: ocaml-emcc's commit
     required: true
+  target:
+    description: wasm64 or wasm32
+    default: wasm64
 runs:
   using: composite
   steps:
@@ -22,16 +25,16 @@ runs:
       uses: actions/cache/restore@v6
       with:
         path: ~/.opam/ocaml-web/emcc-sysroot
-        key: sysroot-${{ hashFiles('.github/opam/*') }}-${{ inputs.ocaml-emcc }}
-        restore-keys: sysroot-${{ hashFiles('.github/opam/*') }}-
-    # the wasm64 runtime, of which the Makefile patches the interpreter
+        key: sysroot-${{ inputs.target }}-${{ hashFiles('.github/opam/*') }}-${{ inputs.ocaml-emcc }}
+        restore-keys: sysroot-${{ inputs.target }}-${{ hashFiles('.github/opam/*') }}-
+    # the runtime of the target, of which the Makefile patches the interpreter
     - name: sysroot
       shell: bash
       run: |
         export EMSDK=~/tools/emsdk PATH=~/tools/emsdk:~/tools/emsdk/upstream/emscripten:$PATH
-        opam exec --switch=ocaml-web -- ocaml-emcc --target wasm64 env --cflags
+        opam exec --switch=ocaml-web -- ocaml-emcc --target ${{ inputs.target }} env --cflags
     - if: steps.sysroot.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
         path: ~/.opam/ocaml-web/emcc-sysroot
-        key: sysroot-${{ hashFiles('.github/opam/*') }}-${{ inputs.ocaml-emcc }}
+        key: sysroot-${{ inputs.target }}-${{ hashFiles('.github/opam/*') }}-${{ inputs.ocaml-emcc }}
