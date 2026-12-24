@@ -35,7 +35,7 @@ export class KernelClient {
     return () => this.listeners.delete(l);
   }
 
-  start = (proxy: string, temporary: boolean) => this.call<boolean>("start", { proxy, temporary });
+  start = (proxy: string, temporary: boolean) => this.call<string[]>("start", { proxy, temporary });
   tree = (dir: string) => this.call<Entry[]>("tree", dir);
   read = (path: string) => this.call<string>("read", path);
   write = (path: string, text: string) => this.call<void>("write", path, text);

@@ -211,7 +211,7 @@ export function App() {
     });
     (async () => {
       const shared = link.files ? await sharedFiles() : null;
-      await kernel.start(proxy, temporary);
+      const outdated = await kernel.start(proxy, temporary);
       const opened: Origin[] = [];
       for (const spec of link.open) {
         try {
@@ -260,7 +260,10 @@ export function App() {
         if (main) await open(main);
       }
 
-      const pkgs = [...link.pkg, ...(example?.pkg ?? [])];
+      const requested = [...link.pkg, ...(example?.pkg ?? [])];
+      const named = new Set(requested.map((n) => n.split(".")[0]));
+      const pkgs = [...outdated.filter((n) => !named.has(n.split(".")[0])), ...requested];
+      if (outdated.length) notify("OCaml changed since your packages were built: they are being installed again");
       if (pkgs.length) await installPackages(pkgs);
       lsp.onDiagnostics = (uri, ds) => setLspDiags((m) => ({ ...m, [pathOf(uri)]: ds.map((d) => fromLsp(pathOf(uri), d)) }));
       setLspState("starting");

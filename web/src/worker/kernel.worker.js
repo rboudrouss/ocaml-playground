@@ -1,6 +1,6 @@
 import { boot, defaultEnv } from '../../../kernel/boot.mjs';
 import { SinkEnd, SourceEnd } from '../../../kernel/kernel.mjs';
-import { tar, untarInto, gunzip, gzip } from '../../../kernel/tar.mjs';
+import { tar, untar, untarInto, gunzip, gzip } from '../../../kernel/tar.mjs';
 import { idbGet, idbPut } from './idb.js';
 import { template } from './template.js';
 
@@ -9,6 +9,7 @@ let k;
 let FS;
 let env;
 let baseInstalled = new Set();
+let baseInterfaces = '';
 let installedStamp = '';
 let temporary = false;
 let kept = false;
@@ -108,25 +109,56 @@ async function saveOpam() {
   }
   if (exists('/opam/.ow/index.tar.gz')) entries.push({ path: 'opam/.ow/index.tar.gz', type: 'file', data: FS.readFile('/opam/.ow/index.tar.gz') });
   await idbPut('opam', await gzip(tar(entries)));
+  await idbPut('opam-interfaces', baseInterfaces);
   channel.postMessage({ tab, what: 'opam' });
+}
+
+async function interfacesDigest() {
+  const parts = [];
+  const visit = (d) => {
+    for (const n of ls(d)) {
+      const p = `${d}/${n}`;
+      if (FS.isDir(FS.lstat(p).mode)) visit(p);
+      else if (n.endsWith('.cmi')) parts.push(p, FS.readFile(p));
+    }
+  };
+  visit('/opam/lib');
+  const digest = await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function restoreIndexOnly(archive) {
+  const packages = [];
+  const dec = new TextDecoder();
+  untar(archive, (e) => {
+    const version = e.path.match(/^opam\/\.ow\/installed\/([^/]+)\/version$/);
+    if (version) packages.push(`${version[1]}.${dec.decode(e.data).trim()}`);
+    if (e.path === 'opam/.ow/index.tar.gz') write('/opam/.ow/index.tar.gz', e.data);
+  });
+  return packages;
 }
 
 async function restore() {
   const opam = await idbGet('opam');
+  let outdated = [];
   if (opam) {
-    progress('Restoring installed packages');
-    untarInto(FS, await gunzip(opam));
+    const archive = await gunzip(opam);
+    if ((await idbGet('opam-interfaces')) === baseInterfaces) {
+      progress('Restoring installed packages');
+      untarInto(FS, archive);
+    } else outdated = restoreIndexOnly(archive);
   }
   if (exists('/opam/.ow/index.tar.gz') && !exists('/opam/repo/packages')) {
     progress('Restoring the package index');
     untarInto(FS, await gunzip(FS.readFile('/opam/.ow/index.tar.gz')), '/opam/repo');
   }
   installedStamp = installedNow();
-  if (temporary) { FS.mkdirTree('/work'); return; }
+  if (temporary) { FS.mkdirTree('/work'); return outdated; }
   const work = await idbGet('work');
   if (work) untarInto(FS, await gunzip(work));
   else writeTemplate('/work');
   savedWork = tar(walk('/work', skipBuild));
+  return outdated;
 }
 
 function writeTemplate(root) {
@@ -210,9 +242,9 @@ const api = {
     k.memoryLimit = Math.min(4, (navigator.deviceMemory ?? 8) / 2) * 2 ** 30;
     k.onExit = (p) => { if (p.parent && live.has(p.parent.pid)) commandDone(); };
     baseInstalled = new Set(ls('/opam/.ow/installed'));
+    baseInterfaces = await interfacesDigest();
     env = { ...defaultEnv, OW_PROXY: proxy || '', TERM: 'xterm-256color' };
-    await restore();
-    return true;
+    return restore();
   },
   tree: (dir) => tree(dir),
   read: (path) => FS.readFile(path, { encoding: 'utf8' }),
@@ -222,7 +254,7 @@ const api = {
   remove(path) { removeTree(path); saveWorkSoon(); },
   rename(a, b) { FS.rename(a, b); saveWorkSoon(); },
   flush: () => saveWork(),
-  async reset() { await idbPut('work', null); await idbPut('opam', null); },
+  async reset() { await idbPut('work', null); await idbPut('opam', null); await idbPut('opam-interfaces', null); },
   files: (dir) => filesOf(dir),
   importFiles(dir, entries) {
     for (const e of entries) write(`${dir}/${e.path}`, e.data);
