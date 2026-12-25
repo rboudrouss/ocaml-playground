@@ -3,6 +3,7 @@ import type { Exclusive } from "../app/useJobs";
 import { messageOf } from "../ui/useNotices";
 import { SCRATCH, setupCommand } from "./scratch";
 import { Session } from "./Session";
+import { toplevelSupport } from "./toplevelSupport";
 import type { Transcript } from "./Transcript";
 import type { Processes } from "./useProcesses";
 
@@ -53,6 +54,7 @@ export function useOcamlSession({ processes, transcript, exclusive }: Options) {
     const errors: string[] = [];
     if (setup) await s.request("quiet", setup, (m) => { if (typeof m !== "string" && m.t === "result" && !m.ok) errors.push(m.text ?? ""); });
     if (errors.length) fail(errors[errors.length - 1]);
+    else for (const load of await toplevelSupport(setup)) await s.request("quiet", load, () => {});
     loaded.current = libs.join(" ");
     return s;
   };

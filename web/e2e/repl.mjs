@@ -121,6 +121,12 @@ try {
   await waitInline('val s : Ppx_deriving_runtime.string = "(A 42)"', 300000);
   step("a ppx deriver applies to the file");
 
+  await setText('#require "zarith"\nlet z = Z.pow (Z.of_int 2) 70\nlet q = Q.of_ints 1 3\n');
+  await page.keyboard.press("Control+Enter");
+  await waitInline("val z : Z.t = 1180591620717411303424", 600000);
+  await waitInline("val q : Q.t = 1/3");
+  step("the printers of zarith are installed");
+
   const other = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   page = await other.newPage();
   watch(page);

@@ -39,6 +39,20 @@ export async function isPpx(lib: string) {
   return metaField(await readPackageFile(pkg, "META"), lib.split(".").slice(1), "library_kind").startsWith("ppx_");
 }
 
+export async function archiveOf(lib: string) {
+  const [pkg, ...path] = lib.split(".");
+  const meta = await readPackageFile(pkg, "META");
+  const archive = metaField(meta, path, "archive(byte)");
+  if (!archive) return null;
+  const directories = path.map((_, i) => metaField(meta, path.slice(0, i + 1), "directory")).filter(Boolean);
+  return ["/opam/lib", pkg, ...directories, archive].join("/");
+}
+
+export async function requirementsOf(lib: string) {
+  const [pkg, ...path] = lib.split(".");
+  return metaField(await readPackageFile(pkg, "META"), path, "requires").split(/[\s,]+/).filter(Boolean);
+}
+
 export async function hasOwnLibrary(pkg: string) {
   const dune = await readPackageFile(pkg, "dune-package");
   if (dune) return new RegExp(`\\(library\\s*\\(name ${escape(pkg)}\\)`).test(dune);
