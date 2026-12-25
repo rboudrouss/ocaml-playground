@@ -90,6 +90,14 @@ let run ?(env = environment ()) ~dir argv =
 
 (* archives *)
 
+let let_others_run =
+  let max_run = 0.03 and pause = 0.002 in
+  let resumed = ref (Unix.gettimeofday ()) in
+  fun () ->
+    if Unix.gettimeofday () -. !resumed > max_run then (
+      ignore (Unix.select [] [] [] pause);
+      resumed := Unix.gettimeofday ())
+
 type kind =
   | File of string * bool
   | Dir
@@ -269,6 +277,7 @@ let extract ?(strip = true) file dst =
   mkdir_p dst;
   List.iter
     (fun e ->
+      let_others_run ();
       let p = target e.path in
       if p <> dst then (
         mkdir_p (Filename.dirname p);
