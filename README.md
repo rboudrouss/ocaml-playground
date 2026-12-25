@@ -21,6 +21,8 @@ Safari 27+ and iOS 27+ have JSPI but no memory64 yet. They get a compatibility m
 
 The programs share half of the device's memory, 4 GB at most.
 
+On a phone the page has only the REPL, with its results under the code. Packages and About open from a bar at the bottom. While the keyboard is open, a bar above it gives the symbols of OCaml a phone's keyboard hides.
+
 ## Usage
 
 ### REPL
