@@ -60,20 +60,26 @@ function sameBytes(a, b) {
   return true;
 }
 
-async function saveWork() {
-  clearTimeout(saveTimer);
+async function storeWork() {
   if (temporary || kept) return;
   const work = tar(walk('/work', skipBuild));
   if (savedWork && sameBytes(work, savedWork)) return;
-  savedWork = work;
   await idbPut('work', await gzip(work));
+  savedWork = work;
   channel.postMessage({ tab, what: 'work' });
+}
+
+let storing = Promise.resolve();
+function saveWork() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  storing = storing.catch(() => {}).then(storeWork);
+  return storing;
 }
 
 function saveWorkSoon() {
   if (temporary || kept) return;
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveWork, 500);
+  saveTimer ??= setTimeout(saveWork, 500);
 }
 
 function installedNow() {
