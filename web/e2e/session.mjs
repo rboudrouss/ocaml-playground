@@ -117,6 +117,7 @@ try {
   step("GitHub folder imported");
 
   await page.click(".tree-row:has-text('filtering.ml')");
+  await editorHas(page, "filtering.exe");
   await page.click(".cm-content");
   await page.keyboard.press("Control+End");
   await page.keyboard.type("\n(* changed *)\n");
@@ -133,6 +134,7 @@ try {
   await ready(opened);
   await treeHas(opened, "filtering.ml", 120000);
   await opened.click(".tree-row:has-text('filtering.ml')");
+  await editorHas(opened, "filtering.exe");
   await opened.click(".cm-content");
   await opened.keyboard.press("Control+End");
   await editorHas(opened, "(* changed *)");
