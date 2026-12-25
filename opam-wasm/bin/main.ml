@@ -801,11 +801,18 @@ let show args =
     args
 
 let update () =
-  let tmp = state ^/ "index.tar.gz" in
+  let index = state ^/ "index.tar.gz" and repo = prefix ^/ "repo" in
+  let own p = Printf.sprintf "%s.%d" p (Unix.getpid ()) in
+  let new_index = own index and new_repo = own repo in
   mkdir_p state;
-  if run ~dir:"/" [ "curl"; "-fsSL"; "-o"; tmp; index_url ] <> 0 then fail "could not download %s" index_url;
-  rm_rf (prefix ^/ "repo");
-  extract ~strip:false tmp (prefix ^/ "repo");
+  if run ~dir:"/" [ "curl"; "-fsSL"; "-o"; new_index; index_url ] <> 0 then begin
+    rm_rf new_index;
+    fail "could not download %s" index_url
+  end;
+  extract ~strip:false new_index new_repo;
+  rm_rf repo;
+  Sys.rename new_repo repo;
+  Sys.rename new_index index;
   say "Updated the package index: %d packages" (List.length (ls packages_dir))
 
 let var = function
