@@ -573,45 +573,47 @@ function LibraryBar({ libs, state, exclusive, onAdd, onRemove }: {
   const choose = (n: string) => { setAdding(false); onAdd(n); };
 
   return (
-    <div className="libbar">
-      <span className="libbar-title">Libraries</span>
-      {libs.map((l) => {
-        const s = state[l];
-        return (
-          <span key={l} className={"chip" + (s ? ` ${s.state}` : "")} title={s?.message ?? (s?.state === "installing" ? "Installing" : `#require "${l}"`)}>
-            {s?.state === "installing" && <Loader2 className="spin" size={11} />}
-            {s?.state === "error" && <CircleAlert size={11} />}
-            {l}
-            <X size={11} onClick={() => onRemove(l)} />
+    <div className="libbar-wrap">
+      <div className="libbar">
+        <span className="libbar-title">Libraries</span>
+        {libs.map((l) => {
+          const s = state[l];
+          return (
+            <span key={l} className={"chip" + (s ? ` ${s.state}` : "")} title={s?.message ?? (s?.state === "installing" ? "Installing" : `#require "${l}"`)}>
+              {s?.state === "installing" && <Loader2 className="spin" size={11} />}
+              {s?.state === "error" && <CircleAlert size={11} />}
+              {l}
+              <X size={11} onClick={() => onRemove(l)} />
+            </span>
+          );
+        })}
+        {adding ? (
+          <span className="libpick">
+            <input autoFocus value={query} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} enterKeyHint="done" placeholder={fetching ? "Fetching the package list…" : "opam package or library, e.g. yojson"}
+              onChange={(e) => { setQuery(e.target.value); setSel(0); }}
+              onBlur={() => setTimeout(() => setAdding(false), 150)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setAdding(false);
+                else if (e.key === "ArrowDown") { e.preventDefault(); setSel((i) => Math.min(i + 1, matches.length - 1)); }
+                else if (e.key === "ArrowUp") { e.preventDefault(); setSel((i) => Math.max(i - 1, 0)); }
+                else if (e.key === "Enter") { e.preventDefault(); const n = matches[sel] && (q === "" || !q.includes(".")) ? matches[sel] : q; if (n) choose(n); }
+              }} />
+            {(fetching || matches.length > 0) && (
+              <div className="libpick-list">
+                {fetching && <div className="muted"><Loader2 className="spin" size={11} /> Fetching the package list…</div>}
+                {!q && matches.length > 0 && <div className="libpick-hint">Popular</div>}
+                {matches.map((n, i) => (
+                  <div key={n} className={i === sel ? "on" : ""} onMouseDown={(e) => { e.preventDefault(); choose(n); }}>
+                    {n}{installed[n] !== undefined && <span className="muted"> installed</span>}
+                  </div>
+                ))}
+              </div>
+            )}
           </span>
-        );
-      })}
-      {adding ? (
-        <span className="libpick">
-          <input autoFocus value={query} placeholder={fetching ? "Fetching the package list…" : "opam package or library, e.g. yojson"}
-            onChange={(e) => { setQuery(e.target.value); setSel(0); }}
-            onBlur={() => setTimeout(() => setAdding(false), 150)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setAdding(false);
-              else if (e.key === "ArrowDown") { e.preventDefault(); setSel((i) => Math.min(i + 1, matches.length - 1)); }
-              else if (e.key === "ArrowUp") { e.preventDefault(); setSel((i) => Math.max(i - 1, 0)); }
-              else if (e.key === "Enter") { e.preventDefault(); const n = matches[sel] && (q === "" || !q.includes(".")) ? matches[sel] : q; if (n) choose(n); }
-            }} />
-          {(fetching || matches.length > 0) && (
-            <div className="libpick-list">
-              {fetching && <div className="muted"><Loader2 className="spin" size={11} /> Fetching the package list…</div>}
-              {!q && matches.length > 0 && <div className="libpick-hint">Popular</div>}
-              {matches.map((n, i) => (
-                <div key={n} className={i === sel ? "on" : ""} onMouseDown={(e) => { e.preventDefault(); choose(n); }}>
-                  {n}{installed[n] !== undefined && <span className="muted"> installed</span>}
-                </div>
-              ))}
-            </div>
-          )}
-        </span>
-      ) : (
-        <button className="chip add" onClick={open} title="Install an opam package and load it in the REPL"><Plus size={11} /> Add</button>
-      )}
+        ) : (
+          <button className="chip add" onClick={open} title="Install an opam package and load it in the REPL"><Plus size={11} /> Add</button>
+        )}
+      </div>
     </div>
   );
 }

@@ -40,6 +40,21 @@ try {
   await page.waitForSelector(".dock", { timeout: 5000 });
   step("editor key bar");
 
+  await page.tap(".libbar .chip.add");
+  const pick = page.locator(".libpick input");
+  if ((await pick.getAttribute("autocapitalize")) !== "none") throw new Error("the library field capitalizes");
+  await page.waitForSelector(".libpick-list", { timeout: 5000 });
+  const shown = await page.evaluate(() => {
+    const r = document.querySelector(".libpick-list").getBoundingClientRect();
+    return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".libpick-list");
+  });
+  if (!shown) throw new Error("the library suggestions are hidden");
+  await pick.fill("yoj");
+  await page.waitForSelector(".libpick-list > div:has-text('yojson')", { timeout: 180000 });
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForSelector(".libpick", { state: "detached", timeout: 5000 });
+  step("library suggestions");
+
   await page.tap(".dock button:has-text('Packages')");
   await page.waitForSelector(".sheet .side-panel", { timeout: 5000 });
   await page.tap(".sheet-back", { position: { x: 20, y: 20 } });
