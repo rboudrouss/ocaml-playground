@@ -41,6 +41,15 @@ try {
   await waitResults("Hello, OCaml!");
   step("the starter file runs on its own, values inline and in the results");
 
+  const wraps = () => page.evaluate(() => document.querySelector(".repl .cm-content").classList.contains("cm-lineWrapping"));
+  if (await wraps()) throw new Error("long lines wrap by default");
+  await page.click(".repl .cm-content");
+  await page.keyboard.press("Alt+z");
+  if (!(await wraps())) throw new Error("Alt+Z does not wrap long lines");
+  await page.keyboard.press("Alt+z");
+  if (await wraps()) throw new Error("Alt+Z does not stop wrapping long lines");
+  step("Alt+Z wraps long lines");
+
   await prompt("sum * 2");
   await waitResults("- : int = 570");
   step("the prompt evaluates in the session of the file");

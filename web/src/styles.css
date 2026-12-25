@@ -293,6 +293,7 @@ button.chip.add:hover { color: var(--fg); }
 .repl-prompt .repl-line { padding-top: 3px; color: var(--accent); opacity: 1; }
 .repl-prompt textarea { flex: 1; resize: none; background: transparent; color: var(--fg); border: none; outline: none; font: inherit; padding: 3px 0; }
 .cm-inline-result { margin-left: 2.5em; color: var(--muted); font-style: italic; opacity: 0.85; white-space: pre; }
+.cm-lineWrapping .cm-inline-result { white-space: pre-wrap; }
 .cm-inline-result.error { color: var(--error); }
 
 .app.mobile { position: fixed; top: 0; left: 0; right: 0; height: var(--vvh, 100dvh); transform: translateY(var(--vvtop, 0px)); overscroll-behavior: none; }

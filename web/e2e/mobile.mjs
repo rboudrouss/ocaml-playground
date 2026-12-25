@@ -40,6 +40,9 @@ try {
   await page.waitForSelector(".dock", { timeout: 5000 });
   step("editor key bar");
 
+  if (!(await page.$(".repl .cm-content.cm-lineWrapping"))) throw new Error("long lines do not wrap on a phone");
+  step("long lines wrap");
+
   await page.tap(".libbar .chip.add");
   const pick = page.locator(".libpick input");
   if ((await pick.getAttribute("autocapitalize")) !== "none") throw new Error("the library field capitalizes");

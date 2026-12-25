@@ -21,7 +21,7 @@ Safari 27+ and iOS 27+ have JSPI but no memory64 yet. They get a compatibility m
 
 The programs share half of the device's memory, 4 GB at most.
 
-On a phone the page has only the REPL, with its results under the code. Packages and About open from a bar at the bottom. While the keyboard is open, a bar above it gives the symbols of OCaml a phone's keyboard hides.
+On a phone the page has only the REPL, with its results under the code and long lines wrapped. Packages and About open from a bar at the bottom. While the keyboard is open, a bar above it gives the symbols of OCaml a phone's keyboard hides.
 
 ## Usage
 
@@ -35,6 +35,7 @@ The page opens on the REPL. The file and its libraries are saved in `/work/scrat
 | Shift+Enter | Run the selection or the current line |
 | Prompt | Run an expression in the current session (Up/Down for history) |
 | *Stop* or Ctrl+C | Interrupt the evaluation |
+| Alt+Z | Wrap long lines in the editors, or stop |
 
 ppx rewriters are not applied in the REPL. Click *Project* to switch to the files and the terminal.
 

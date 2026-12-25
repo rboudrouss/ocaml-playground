@@ -139,13 +139,15 @@ type Props = {
   onDefinition?: (path: string, line: number, col: number) => void;
   dark?: boolean;
   inline?: Inline[];
+  wrap?: boolean;
 };
 
-export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = [], goto, onDefinition = () => {}, dark = true, inline }: Props) {
+export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = [], goto, onDefinition = () => {}, dark = true, inline, wrap = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lint = useRef(new Compartment());
   const theme = useRef(new Compartment());
+  const wrapping = useRef(new Compartment());
   const cbs = useRef({ onChange, onSave, onDefinition });
   cbs.current = { onChange, onSave, onDefinition };
 
@@ -167,6 +169,7 @@ export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = 
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         language(path),
         theme.current.of(dark ? oneDark : []),
+        wrapping.current.of(wrap ? EditorView.lineWrapping : []),
         lintGutter(),
         lint.current.of([]),
         inlineField,
@@ -221,6 +224,10 @@ export function Editor({ path, text, diagnostics, onChange, onSave, extraKeys = 
   useEffect(() => {
     view.current?.dispatch({ effects: theme.current.reconfigure(dark ? oneDark : []) });
   }, [dark]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: wrapping.current.reconfigure(wrap ? EditorView.lineWrapping : []) });
+  }, [wrap]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: setInline.of(inline ?? []) });

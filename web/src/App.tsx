@@ -103,6 +103,7 @@ export function App() {
   const [sideWidth, setSideWidth] = usePersisted("ocaml-web-side-width", 260);
   const [bottomHeight, setBottomHeight] = usePersisted("ocaml-web-bottom-height", Math.round(innerHeight * 0.36));
   const [theme, setTheme] = usePersisted<Theme>("ocaml-web-theme", systemTheme());
+  const [wrapPref, setWrap] = usePersisted("ocaml-web-wrap", false);
   const [proxy, setProxyState] = useState(() => localStorage.getItem(proxyKey) ?? defaultProxy);
   const [origins, setOrigins] = usePersisted<Origin[]>(originsKey, [], saved);
   const [busy, setBusy] = useState(false);
@@ -117,6 +118,7 @@ export function App() {
   const [edited, setEdited] = useState(false);
   const newVersion = useUpdate();
   const mobile = useMobile();
+  const wrap = mobile || wrapPref;
   const typing = useKeyboard(mobile);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [mode, setModeState] = useState<Mode>(initialMode);
@@ -135,6 +137,17 @@ export function App() {
   const staleShown = useRef(false);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => {
+    const toggle = (e: KeyboardEvent) => {
+      const z = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === "z" : e.code === "KeyZ";
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !z) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setWrap((w) => !w);
+    };
+    addEventListener("keydown", toggle, true);
+    return () => removeEventListener("keydown", toggle, true);
+  }, [setWrap]);
   useEffect(() => { if (saved) store(modeKey, mode); }, [mode]);
   useEffect(() => { if (status === "ready") setUi({ tabs, active }); }, [tabs, active, status, setUi]);
 
@@ -741,7 +754,7 @@ export function App() {
           </>
         )}
         {(replShown || mobile) && (
-          <Repl ref={repl} visible={inRepl} stacked={mobile} dark={theme === "dark"} lspDiags={lspDiags[SCRATCH_FILE] ?? []}
+          <Repl ref={repl} visible={inRepl} stacked={mobile} dark={theme === "dark"} wrap={wrap} lspDiags={lspDiags[SCRATCH_FILE] ?? []}
             autoRun={link.mode === "repl" && link.files} packagesVersion={pkgVersion} exclusive={exclusive} notify={notify}
             onEdited={() => setEdited(true)} onPackages={() => setPkgVersion((v) => v + 1)} onRunning={setReplRunning} />
         )}
@@ -760,7 +773,7 @@ export function App() {
             })}
           </div>
           {active && current ? (
-            <Editor key={active} path={active} text={current.text} diagnostics={fileDiags} dark={theme === "dark"}
+            <Editor key={active} path={active} text={current.text} diagnostics={fileDiags} dark={theme === "dark"} wrap={wrap}
               onChange={(text) => setFiles((fs) => ({ ...fs, [active]: { ...fs[active], text } }))}
               onSave={() => save(active, recheck)}
               extraKeys={[

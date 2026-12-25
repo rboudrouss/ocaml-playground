@@ -19,6 +19,7 @@ type Props = {
   autoRun: boolean;
   packagesVersion: number;
   dark: boolean;
+  wrap: boolean;
   lspDiags: Diagnostic[];
   exclusive: <T>(f: () => Promise<T>) => Promise<T>;
   notify: (text: string, kind?: "info" | "error") => void;
@@ -44,7 +45,7 @@ let blockKey = 0;
 const key = () => String(++blockKey);
 
 export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
-  const { visible, stacked, autoRun, packagesVersion, dark, lspDiags, exclusive, notify } = props;
+  const { visible, stacked, autoRun, packagesVersion, dark, wrap, lspDiags, exclusive, notify } = props;
   const [text, setText] = useState<string | null>(null);
   const [libs, setLibs] = useState<string[]>([]);
   const [libState, setLibState] = useState<Record<string, { state: "installing" | "error"; message?: string }>>({});
@@ -404,7 +405,7 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
     <div className={"repl" + (stacked ? " stacked" : "")} style={{ display: visible ? undefined : "none" }}>
       <div className="repl-left">
         <LibraryBar libs={libs} state={libState} exclusive={exclusive} onAdd={addLib} onRemove={removeLib} />
-        <Editor path={SCRATCH_FILE} text={text} diagnostics={diagnostics} dark={dark} inline={inline} goto={goto}
+        <Editor path={SCRATCH_FILE} text={text} diagnostics={diagnostics} dark={dark} wrap={wrap} inline={inline} goto={goto}
           onChange={(t) => {
             textRef.current = t;
             setText(t);

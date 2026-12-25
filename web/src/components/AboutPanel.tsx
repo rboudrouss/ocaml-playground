@@ -28,6 +28,7 @@ const replShortcuts: [string, string][] = [
   ["Enter, Shift+Enter", "Evaluate, new line in the prompt"],
   ["Up, Down", "History of the prompt"],
   ["Ctrl+C", "Interrupt the evaluation from the prompt"],
+  ["Alt+Z", "Wrap long lines in the editor, or stop"],
 ];
 
 const shortcuts: [string, string][] = [
@@ -38,6 +39,7 @@ const shortcuts: [string, string][] = [
   ["F12, Ctrl+click", "Go to definition"],
   ["F8, Shift+F8", "Next, previous problem"],
   ["Ctrl+F", "Find, replace"],
+  ["Alt+Z", "Wrap long lines in the editor, or stop"],
   ["Ctrl+C", "Interrupt the program in the terminal, press again if it does not stop"],
   ["Ctrl+D", "Leave the toplevel"],
   ["Up, Down", "History, one per shell and toplevel"],
