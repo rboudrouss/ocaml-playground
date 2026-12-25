@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "lucide-react";
 
-type Props = { repl: boolean; onKeep: () => Promise<void>; onDownload: () => void; onLeave: () => void };
+type Props = { repl: boolean; compact?: boolean; onKeep: () => Promise<void>; onDownload: () => void; onLeave: () => void };
 
-export function SessionBadge({ repl, onKeep, onDownload, onLeave }: Props) {
+export function SessionBadge({ repl, compact, onKeep, onDownload, onLeave }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -16,7 +16,7 @@ export function SessionBadge({ repl, onKeep, onDownload, onLeave }: Props) {
   return (
     <div className="session" ref={ref}>
       <button className="badge" onClick={() => setOpen(!open)} title="Changes made here are not saved">
-        <Link size={13} /> Opened from a link
+        <Link size={13} />{!compact && " Opened from a link"}
       </button>
       {open && (
         <div className="popover">

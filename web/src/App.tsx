@@ -13,6 +13,7 @@ import { SessionBadge } from "./components/SessionBadge";
 import { AboutPanel } from "./components/AboutPanel";
 import { Examples } from "./components/Examples";
 import { Repl, type ReplHandle } from "./components/Repl";
+import { KeyBar } from "./components/KeyBar";
 import { SCRATCH, SCRATCH_FILE, ensureScratch } from "./lib/repl";
 import { lsp, pathOf, type LspDiagnostic } from "./lib/lsp";
 import { link, sharedFiles, standaloneUrl, temporary, withoutLink } from "./lib/share";
@@ -24,6 +25,7 @@ import { load, store, usePersisted } from "./lib/persist";
 import { systemTheme, type Theme } from "./lib/theme";
 import { update, useUpdate } from "./lib/update";
 import { target } from "./lib/wasm";
+import { useKeyboard, useMobile } from "./lib/mobile";
 
 const fromLsp = (file: string, d: LspDiagnostic): Diagnostic => ({
   file,
@@ -36,6 +38,7 @@ const fromLsp = (file: string, d: LspDiagnostic): Diagnostic => ({
 });
 
 type Side = "files" | "packages" | "examples" | "about" | null;
+type Sheet = "packages" | "about" | null;
 type Bottom = "terminal" | "output" | "problems";
 type Open = { text: string; saved: string };
 type Ui = { tabs: string[]; active: string | null };
@@ -113,11 +116,14 @@ export function App() {
   const [dialog, setDialog] = useState<"share" | "import" | null>(null);
   const [edited, setEdited] = useState(false);
   const newVersion = useUpdate();
+  const mobile = useMobile();
+  const typing = useKeyboard(mobile);
+  const [sheet, setSheet] = useState<Sheet>(null);
   const [mode, setModeState] = useState<Mode>(initialMode);
   const [replShown, setReplShown] = useState(initialMode === "repl");
   const [replRunning, setReplRunning] = useState(false);
   const repl = useRef<ReplHandle>(null);
-  const inRepl = mode === "repl";
+  const inRepl = mode === "repl" || mobile;
   const term = useRef<TerminalHandle>(null);
   const outRef = useRef<HTMLPreElement>(null);
   const filesRef = useRef(files);
@@ -213,6 +219,7 @@ export function App() {
     (async () => {
       const shared = link.files ? await sharedFiles() : null;
       const outdated = await kernel.start(proxy, temporary);
+      if (mobile && initialMode === "project" && temporary) notify("Projects open on a wider screen. On a phone, only the REPL is available");
       if (target === "wasm32") notify("This browser has no WebAssembly memory64, so OCaml runs in 32-bit mode with 31-bit ints");
       const opened: Origin[] = [];
       for (const spec of link.open) {
@@ -229,7 +236,7 @@ export function App() {
       const example = link.example ? examples.find((e) => e.name === link.example) : undefined;
       if (link.example && !example) notify(`No example named ${link.example}`, "error");
       const exampleDir = example ? await addExample(example) : null;
-      if (initialMode === "repl") await ensureScratch();
+      if (initialMode === "repl" || mobile) await ensureScratch();
       let t = await kernel.tree("/work");
       if (temporary && t.length === 0) {
         await kernel.template();
@@ -653,18 +660,24 @@ export function App() {
     <span title={title} className={side === s ? "on" : ""} onClick={() => setSide(side === s ? null : s)}><Icon size={22} /></span>
   );
 
+  const dockButton = (s: Exclude<Sheet, null>, Icon: typeof Files, label: string) => (
+    <button className={sheet === s ? "on" : ""} onClick={() => setSheet(sheet === s ? null : s)}><Icon size={18} /><span>{label}</span></button>
+  );
+
   return (
-    <div className={"app" + (link.embed ? " embed" : "")} {...appDrop}>
+    <div className={["app", link.embed && "embed", mobile && "mobile", typing && "typing", typing === "editor" && "typing-code"].filter(Boolean).join(" ")} {...appDrop}>
       <div className="topbar">
         <span className="brand">OCaml Web</span>
-        <div className="segmented modes">
-          <button className={inRepl ? "on" : ""} onClick={() => setMode("repl")} title="One file, evaluated phrase by phrase">REPL</button>
-          <button className={inRepl ? "" : "on"} onClick={() => setMode("project")} title="Files, dune projects and a terminal">Project</button>
-        </div>
+        {!mobile && (
+          <div className="segmented modes">
+            <button className={inRepl ? "on" : ""} onClick={() => setMode("repl")} title="One file, evaluated phrase by phrase">REPL</button>
+            <button className={inRepl ? "" : "on"} onClick={() => setMode("project")} title="Files, dune projects and a terminal">Project</button>
+          </div>
+        )}
         {inRepl ? (
           replRunning
             ? <button onClick={() => repl.current?.stop()} title="Interrupt the evaluation"><Square size={14} /> Stop</button>
-            : <button onClick={() => repl.current?.run()} title="Evaluate the file from the start (Ctrl+Enter)"><Play size={14} /> Run</button>
+            : <button className={mobile ? "primary" : ""} onClick={() => repl.current?.run()} title="Evaluate the file from the start (Ctrl+Enter)"><Play size={14} /> Run</button>
         ) : (
           <>
             <button disabled={busy} onClick={build} title="dune build (Ctrl+B)"><Hammer size={14} /> Build</button>
@@ -672,12 +685,16 @@ export function App() {
             <button onClick={() => toplevel()} title="OCaml toplevel with the project's libraries. Shift+Enter in the editor sends the selection to it"><SquareTerminal size={14} /> Toplevel</button>
           </>
         )}
-        {!link.embed && <button onClick={() => setDialog("share")} title="A link to these files"><Share2 size={14} /> Share</button>}
+        {!link.embed && <button onClick={() => setDialog("share")} title="A link to these files"><Share2 size={14} />{!mobile && " Share"}</button>}
         <span className="topbar-status">
-          {busy && <><Loader2 className="spin" size={14} /> working</>}
-          <span className={"lsp-state " + lspState} title="ocaml-lsp-server">
-            {lspState === "starting" ? <><Loader2 className="spin" size={12} /> starting ocaml-lsp</> : lspState === "ready" ? "ocaml-lsp" : lspState === "failed" ? "ocaml-lsp failed" : ""}
-          </span>
+          {busy && <><Loader2 className="spin" size={14} />{!mobile && " working"}</>}
+          {mobile ? (
+            <span className={"lsp-dot " + lspState} title={`ocaml-lsp-server: ${lspState}`} />
+          ) : (
+            <span className={"lsp-state " + lspState} title="ocaml-lsp-server">
+              {lspState === "starting" ? <><Loader2 className="spin" size={12} /> starting ocaml-lsp</> : lspState === "ready" ? "ocaml-lsp" : lspState === "failed" ? "ocaml-lsp failed" : ""}
+            </span>
+          )}
           {newVersion && (
             <button className="badge" title="A new version is ready. Reload to use it" onClick={async () => {
               if (temporary && edited && !confirm("Reloading loses this temporary session. Reload?")) return;
@@ -687,15 +704,15 @@ export function App() {
               leaving.current = true;
               update();
             }}>
-              New version
+              {mobile ? "New" : "New version"}
             </button>
           )}
-          {temporary && !link.embed && <SessionBadge repl={inRepl} onKeep={keep} onDownload={async () => { if (!inRepl) return download("/work", true); await repl.current?.save(); await download(SCRATCH_FILE, false); }} onLeave={leave} />}
-          {link.embed && <a className="open-full" href={standaloneUrl()} target="_blank" rel="noreferrer">Open in OCaml Web <ExternalLink size={12} /></a>}
+          {temporary && !link.embed && <SessionBadge repl={inRepl} compact={mobile} onKeep={keep} onDownload={async () => { if (!inRepl) return download("/work", true); await repl.current?.save(); await download(SCRATCH_FILE, false); }} onLeave={leave} />}
+          {link.embed && <a className="open-full" href={standaloneUrl()} target="_blank" rel="noreferrer">{mobile ? "Open" : "Open in OCaml Web"} <ExternalLink size={12} /></a>}
         </span>
       </div>
       <div className="main">
-        {!link.embed && (
+        {!link.embed && !mobile && (
           <div className="activity">
             {!inRepl && sideButton("files", Files, "Files")}
             {sideButton("packages", Package, "Packages")}
@@ -707,7 +724,7 @@ export function App() {
             {sideButton("about", Info, "About, settings")}
           </div>
         )}
-        {!link.embed && panel && (
+        {!link.embed && !mobile && panel && (
           <>
             <div className="side" style={{ width: sideWidth }}>
               {panel === "files" && (
@@ -723,8 +740,8 @@ export function App() {
             <div className="sash vertical" onMouseDown={(e) => drag(e, "x", sideWidth, setSideWidth, 160, 700)} />
           </>
         )}
-        {replShown && (
-          <Repl ref={repl} visible={inRepl} dark={theme === "dark"} lspDiags={lspDiags[SCRATCH_FILE] ?? []}
+        {(replShown || mobile) && (
+          <Repl ref={repl} visible={inRepl} stacked={mobile} dark={theme === "dark"} lspDiags={lspDiags[SCRATCH_FILE] ?? []}
             autoRun={link.mode === "repl" && link.files} packagesVersion={pkgVersion} exclusive={exclusive} notify={notify}
             onEdited={() => setEdited(true)} onPackages={() => setPkgVersion((v) => v + 1)} onRunning={setReplRunning} />
         )}
@@ -792,6 +809,25 @@ export function App() {
           </div>
         </div>
       </div>
+      {typing === "editor" && <KeyBar />}
+      {mobile && !link.embed && !typing && (
+        <nav className="dock">
+          {dockButton("packages", Package, "Packages")}
+          <button onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}<span>Theme</span>
+          </button>
+          {dockButton("about", Info, "About")}
+        </nav>
+      )}
+      {mobile && sheet && (
+        <div className="sheet-back" onClick={() => setSheet(null)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle" />
+            {sheet === "packages" && <Packages busy={busy} runOpam={runOpam} version={pkgVersion} />}
+            {sheet === "about" && <AboutPanel temporary={temporary} theme={theme} setTheme={setTheme} proxy={proxy} setProxy={setProxy} version={pkgVersion} />}
+          </div>
+        </div>
+      )}
       {dialog === "share" && (
         inRepl
           ? <ShareDialog key="repl" repl active={SCRATCH_FILE} project={SCRATCH} origins={[]} prepare={saveRepl} onClose={() => setDialog(null)} />

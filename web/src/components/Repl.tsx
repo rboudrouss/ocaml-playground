@@ -15,6 +15,7 @@ export type ReplHandle = { run: () => void; stop: () => void; save: () => Promis
 
 type Props = {
   visible: boolean;
+  stacked: boolean;
   autoRun: boolean;
   packagesVersion: number;
   dark: boolean;
@@ -43,7 +44,7 @@ let blockKey = 0;
 const key = () => String(++blockKey);
 
 export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
-  const { visible, autoRun, packagesVersion, dark, lspDiags, exclusive, notify } = props;
+  const { visible, stacked, autoRun, packagesVersion, dark, lspDiags, exclusive, notify } = props;
   const [text, setText] = useState<string | null>(null);
   const [libs, setLibs] = useState<string[]>([]);
   const [libState, setLibState] = useState<Record<string, { state: "installing" | "error"; message?: string }>>({});
@@ -400,7 +401,7 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
   if (text === null) return <div className="repl" style={{ display: visible ? undefined : "none" }} />;
 
   return (
-    <div className="repl" style={{ display: visible ? undefined : "none" }}>
+    <div className={"repl" + (stacked ? " stacked" : "")} style={{ display: visible ? undefined : "none" }}>
       <div className="repl-left">
         <LibraryBar libs={libs} state={libState} exclusive={exclusive} onAdd={addLib} onRemove={removeLib} />
         <Editor path={SCRATCH_FILE} text={text} diagnostics={diagnostics} dark={dark} inline={inline} goto={goto}
@@ -420,7 +421,7 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
             } },
           ]} />
       </div>
-      <div className="sash vertical" onMouseDown={(e) => {
+      {!stacked && <div className="sash vertical" onMouseDown={(e) => {
         e.preventDefault();
         const x0 = e.clientX, w0 = width;
         const move = (ev: MouseEvent) => setWidth(Math.max(260, Math.min(innerWidth - 320, w0 - (ev.clientX - x0))));
@@ -428,8 +429,8 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
         document.body.classList.add("dragging", "x");
         addEventListener("mousemove", move);
         addEventListener("mouseup", up);
-      }} />
-      <div className="repl-right" style={{ width }}>
+      }} />}
+      <div className="repl-right" style={stacked ? undefined : { width }}>
         <div className="repl-head">
           <span>RESULTS</span>
           {running && <span className="repl-status"><Loader2 className="spin" size={12} /> running</span>}
@@ -441,14 +442,20 @@ export const Repl = forwardRef<ReplHandle, Props>(function Repl(props, ref) {
           onScroll={(e) => { const el = e.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
           {blocks.length === 0 && !running && (
             <div className="repl-help">
-              <p><kbd>Ctrl+Enter</kbd> runs the file and shows the value of each phrase here and next to its line.</p>
-              <p><kbd>Shift+Enter</kbd> evaluates the selection or the current line in the same session, like the prompt below.</p>
+              {stacked ? (
+                <p><em>Run</em> runs the file and shows the value of each phrase here and next to its line. The prompt below evaluates an expression in the same session.</p>
+              ) : (
+                <>
+                  <p><kbd>Ctrl+Enter</kbd> runs the file and shows the value of each phrase here and next to its line.</p>
+                  <p><kbd>Shift+Enter</kbd> evaluates the selection or the current line in the same session, like the prompt below.</p>
+                </>
+              )}
               <p>Libraries added above are installed from opam.</p>
             </div>
           )}
           {blocks.map((b) => <BlockView key={b.key} b={b} onGoto={(line) => setGoto((g) => ({ line, col: 0, n: (g?.n ?? 0) + 1 }))} />)}
         </div>
-        <Prompt onSubmit={(c) => evaluateRef.current(c)} onInterrupt={stop} />
+        <Prompt short={stacked} onSubmit={(c) => evaluateRef.current(c)} onInterrupt={stop} />
       </div>
     </div>
   );
@@ -485,7 +492,7 @@ function BlockView({ b, onGoto }: { b: Block; onGoto: (line: number) => void }) 
   );
 }
 
-function Prompt({ onSubmit, onInterrupt }: { onSubmit: (code: string) => void; onInterrupt: () => void }) {
+function Prompt({ short, onSubmit, onInterrupt }: { short: boolean; onSubmit: (code: string) => void; onInterrupt: () => void }) {
   const [code, setCode] = useState("");
   const history = useRef<string[]>(temporary ? [] : load<string[]>(HISTORY_KEY, []));
   const at = useRef(history.current.length);
@@ -502,7 +509,7 @@ function Prompt({ onSubmit, onInterrupt }: { onSubmit: (code: string) => void; o
       <span className="repl-line">#</span>
       <textarea value={code} rows={Math.min(8, code.split("\n").length)} spellCheck={false}
         title="Enter evaluates, Shift+Enter adds a line, Up and Down go through the history, Ctrl+C interrupts"
-        placeholder="An expression to evaluate, e.g. List.rev squares"
+        placeholder={short ? "An expression" : "An expression to evaluate, e.g. List.rev squares"}
         onChange={(e) => setCode(e.target.value)}
         onKeyDown={(e) => {
           const el = e.currentTarget;
