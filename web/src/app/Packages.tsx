@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Download, RefreshCw, Trash2 } from "lucide-react";
+import { Check, Download, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { kernel, type Packages as Pkgs } from "../kernel/kernel";
 
-type Props = { busy: boolean; runOpam: (args: string[]) => Promise<number>; version: number };
+type Props = { busy: boolean; fetchingIndex: boolean; runOpam: (args: string[]) => Promise<number>; version: number };
 
-export function Packages({ busy, runOpam, version }: Props) {
+export function Packages({ busy, fetchingIndex, runOpam, version }: Props) {
   const [pkgs, setPkgs] = useState<Pkgs | null>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -33,13 +33,19 @@ export function Packages({ busy, runOpam, version }: Props) {
       <div className="side-title">
         <span>PACKAGES</span>
         <span className="side-actions">
-          <RefreshCw size={14} onClick={() => !busy && runOpam(["update"]).then(refresh)} />
+          <RefreshCw size={14} onClick={() => !busy && !fetchingIndex && runOpam(["update"]).then(refresh)} />
         </span>
       </div>
       {noIndex ? (
         <div className="pkg-empty">
-          <p>No package index yet.</p>
-          <button disabled={busy} onClick={() => runOpam(["update"]).then(refresh)}>Fetch the opam index</button>
+          {fetchingIndex ? (
+            <p><Loader2 className="spin" size={12} /> Fetching the opam index…</p>
+          ) : (
+            <>
+              <p>No package index yet.</p>
+              <button disabled={busy} onClick={() => runOpam(["update"]).then(refresh)}>Fetch the opam index</button>
+            </>
+          )}
         </div>
       ) : (
         <>

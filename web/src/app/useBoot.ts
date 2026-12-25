@@ -129,6 +129,7 @@ export function useBoot({ workspace, server, proxy, mobile, hold, packages, noti
     await buildProjects(paths);
     setSettled(true);
     await server.start();
+    if (!link.embed) await packages.fetchIndex();
   };
 
   useEffect(() => {

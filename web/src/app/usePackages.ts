@@ -8,6 +8,7 @@ export const packageName = (versioned: string) => versioned.split(".")[0];
 
 export function usePackages(exec: LoggedExec, notify: Notify) {
   const [version, setVersion] = useState(0);
+  const [fetchingIndex, setFetchingIndex] = useState(false);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
 
   const opam = useCallback(async (args: string[]) => {
@@ -24,5 +25,12 @@ export function usePackages(exec: LoggedExec, notify: Notify) {
     if ((await opam(["install", ...missing])) !== 0) notify(`Installing ${missing.join(" ")} failed. See the output`, "error");
   }, [exec, opam, notify]);
 
-  return { version, changed, opam, install };
+  const fetchIndex = useCallback(async () => {
+    setFetchingIndex(true);
+    await ensureIndex().catch(() => false);
+    setFetchingIndex(false);
+    changed();
+  }, [changed]);
+
+  return { version, fetchingIndex, changed, opam, install, fetchIndex };
 }

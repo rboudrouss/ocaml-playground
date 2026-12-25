@@ -8,7 +8,7 @@ The OCaml compiler and toplevel, dune, ocaml-lsp, a shell and an `opam` that bui
 
 - **REPL**: a single OCaml file evaluated phrase by phrase. Values show next to their line. opam libraries are added with *Add* in Libraries or with `#require "name"`.
 - **Projects**: a file explorer, an editor with ocaml-lsp (errors, types, completion), a terminal with `sh` and dune.
-- **opam**: `opam install` fetches packages from opam-repository and builds them, C stubs included. gmp, mpfr, zlib, sqlite3 and expat are available, so zarith, camlzip and sqlite3 work.
+- **opam**: `opam install` fetches packages from opam-repository and builds them, C stubs included. The package index is fetched in the background on the first visit, except in an iframe. gmp, mpfr, zlib, sqlite3 and expat are available, so zarith, camlzip and sqlite3 work.
 - **A C compiler**: `cc` (clang and wasm-ld) for C stubs and C programs.
 - **Persistence**: the files and installed packages are kept in IndexedDB. A service worker caches the page and the programs used, so later visits work offline.
 - **Sharing**: share links carry a file, a project or the REPL with its libraries. Files can be imported from GitHub or from zip and tar archives, and the editor can be embedded in an iframe.

@@ -107,7 +107,7 @@ export function App() {
         onMove={fileActions.move} onDownload={fileActions.download}
         onImportFiles={imports.importFiles} onImportDropped={imports.importDropped} onImportRepo={() => setDialog("import")} />
     ),
-    packages: <Packages busy={busy} runOpam={packages.opam} version={packages.version} />,
+    packages: <Packages busy={busy} fetchingIndex={packages.fetchingIndex} runOpam={packages.opam} version={packages.version} />,
     examples: <Examples onOpen={imports.openExample} onCopied={(text) => notify(text)} />,
     about: <AboutPanel temporary={temporary} theme={theme} setTheme={setTheme} proxy={proxy} setProxy={setProxy} version={packages.version} />,
   };
