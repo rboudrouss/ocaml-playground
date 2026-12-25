@@ -33,7 +33,7 @@ type Props = {
   wrap: boolean;
 };
 
-const LSP_DELAY = 300;
+const LSP_DELAY = 100;
 const nothing: Extension = [];
 const noResults: Inline[] = [];
 

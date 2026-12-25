@@ -5,6 +5,7 @@ export type Range = { start: Position; end: Position };
 export type LspDiagnostic = { range: Range; severity?: number; message: string; source?: string };
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
 
+const DIAGNOSTICS_DELAY_S = 0.02;
 const enc = new TextEncoder();
 const languages: Record<string, string> = { ml: "ocaml", mli: "ocaml.interface", mll: "ocaml.ocamllex", mly: "ocaml.menhir" };
 
@@ -53,6 +54,7 @@ export class LspClient {
       },
     }, true);
     this.notify("initialized", {});
+    this.notify("workspace/didChangeConfiguration", { settings: { diagnostics_delay: DIAGNOSTICS_DELAY_S } });
   }
 
   private receive(text: string) {
