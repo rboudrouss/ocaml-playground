@@ -1,4 +1,4 @@
-# ocaml-web: an OCaml IDE in the browser, its programs built to WebAssembly with ocaml-emcc
+# ocaml-playground: an OCaml IDE in the browser, its programs built to WebAssembly with ocaml-emcc
 # (https://github.com/rboudrouss/ocaml-emcc) and run by a JavaScript kernel (kernel/).
 #
 #   make             the kernel's programs and images in out/ (TARGET=wasm32: out/wasm32/)
@@ -41,7 +41,7 @@ all: runtime ocamlc tools llvm dune opam lsp clibs bundle
 
 # An opam switch with OCaml 5.5.2, dune, ocaml-emcc, the development version of c_of_ocaml,
 # opam-0install, opam-format and the dependencies of ocaml-lsp-server
-SWITCH ?= ocaml-web
+SWITCH ?= ocaml-playground
 EMSDK ?= $(HOME)/tools/emsdk
 # node 26 or later, taken from nvm if present
 NODE_DIR ?= $(lastword $(sort $(wildcard $(HOME)/.nvm/versions/node/v2[6-9]*/bin)))

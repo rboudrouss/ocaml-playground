@@ -17,7 +17,7 @@ let savedWork = null;
 const live = new Map();
 const OUTPUT_WINDOW = 1 << 20;
 const tab = Math.random().toString(36).slice(2);
-const channel = new BroadcastChannel('ocaml-web');
+const channel = new BroadcastChannel('ocaml-playground');
 channel.onmessage = (e) => { if (!temporary && e.data.tab !== tab) post({ t: 'stale', what: e.data.what }); };
 
 const post = (m) => self.postMessage(m);

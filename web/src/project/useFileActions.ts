@@ -62,7 +62,7 @@ export function useFileActions(workspace: Workspace, notify: Notify) {
     }
     const entries = await kernel.files(path);
     const folder = path === WORK ? "" : baseName(path);
-    await saveZip(entries.map((e) => ({ path: folder ? `${folder}/${e.path}` : e.path, data: e.data })), `${folder || "ocaml-web"}.zip`);
+    await saveZip(entries.map((e) => ({ path: folder ? `${folder}/${e.path}` : e.path, data: e.data })), `${folder || "ocaml-playground"}.zip`);
   };
 
   return { createFile, createFolder, remove, move, rename, download };

@@ -32,7 +32,7 @@ const tmp = mkdtempSync(join(tmpdir(), "ow-e2e-"));
 try {
   await page.goto(new URL("?project", url).href);
   await ready(page);
-  await page.evaluate(() => { localStorage.removeItem("ocaml-web-origins"); });
+  await page.evaluate(() => { localStorage.removeItem("ocaml-playground-origins"); });
   step("ready");
 
   await page.click(".tree-row:has-text('hello.ml')");

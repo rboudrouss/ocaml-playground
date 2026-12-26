@@ -462,7 +462,7 @@ export class EmscriptenProgram {
         imports.env.emscripten_resize_heap = (size) => {
           const k = proc.kernel;
           if (k.heapTotal() - proc.memory.buffer.byteLength + Number(size) <= k.memoryLimit) return resize(size);
-          if (!proc.overLimit) stderr(`ocaml-web: out of memory, the programs running may use ${Math.round(k.memoryLimit / 2 ** 20)} MB in all`);
+          if (!proc.overLimit) stderr(`ocaml-playground: out of memory, the programs running may use ${Math.round(k.memoryLimit / 2 ** 20)} MB in all`);
           proc.overLimit = true;
           return false;
         };

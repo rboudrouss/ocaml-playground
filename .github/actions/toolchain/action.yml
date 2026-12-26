@@ -19,19 +19,19 @@ runs:
       with:
         path: |
           ~/.opam
-          !~/.opam/ocaml-web/emcc-sysroot
+          !~/.opam/ocaml-playground/emcc-sysroot
         key: switch-${{ hashFiles('.github/opam/*') }}
         fail-on-cache-miss: true
     - name: ocaml-emcc
       shell: bash
       run: |
-        opam pin add --switch=ocaml-web -y c_of_ocaml "git+https://github.com/rboudrouss/C_of_ocaml.git#${{ inputs.c-of-ocaml }}"
-        opam pin add --switch=ocaml-web -y ocaml-emcc "git+https://github.com/rboudrouss/ocaml-emcc.git#${{ inputs.ocaml-emcc }}"
+        opam pin add --switch=ocaml-playground -y c_of_ocaml "git+https://github.com/rboudrouss/C_of_ocaml.git#${{ inputs.c-of-ocaml }}"
+        opam pin add --switch=ocaml-playground -y ocaml-emcc "git+https://github.com/rboudrouss/ocaml-emcc.git#${{ inputs.ocaml-emcc }}"
     # an older sysroot of the same switch, which ocaml-emcc updates
     - id: sysroot
       uses: actions/cache/restore@v6
       with:
-        path: ~/.opam/ocaml-web/emcc-sysroot
+        path: ~/.opam/ocaml-playground/emcc-sysroot
         key: sysroot-${{ inputs.target }}-${{ hashFiles('.github/opam/*') }}-${{ inputs.ocaml-emcc }}
         restore-keys: sysroot-${{ inputs.target }}-${{ hashFiles('.github/opam/*') }}-
     # the runtime of the target, of which the Makefile patches the interpreter
@@ -39,9 +39,9 @@ runs:
       shell: bash
       run: |
         export EMSDK=~/tools/emsdk PATH=~/tools/emsdk:~/tools/emsdk/upstream/emscripten:$PATH
-        opam exec --switch=ocaml-web -- ocaml-emcc --target ${{ inputs.target }} env --cflags
+        opam exec --switch=ocaml-playground -- ocaml-emcc --target ${{ inputs.target }} env --cflags
     - if: steps.sysroot.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
-        path: ~/.opam/ocaml-web/emcc-sysroot
+        path: ~/.opam/ocaml-playground/emcc-sysroot
         key: sysroot-${{ inputs.target }}-${{ hashFiles('.github/opam/*') }}-${{ inputs.ocaml-emcc }}

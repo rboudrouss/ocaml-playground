@@ -308,7 +308,7 @@ let installed () =
 let global_var = function
   | "arch" -> Some (S (if Sys.word_size = 64 then "wasm64" else "wasm32"))
   | "os" -> Some (S "linux")
-  | "os-distribution" | "os-family" -> Some (S "ocaml-web")
+  | "os-distribution" | "os-family" -> Some (S "ocaml-playground")
   | "os-version" -> Some (S "1")
   | "opam-version" -> Some (S (OpamVersion.to_string OpamVersion.current))
   | "sys-ocaml-version" | "ocaml:version" | "ocaml:compiler" -> Some (S ocaml_version)
@@ -853,5 +853,5 @@ let () =
   | ("show" | "info") :: args -> show args
   | "var" :: args | "config" :: "var" :: args -> var args
   | "switch" :: _ -> say "default"
-  | ("--version" | "version") :: _ -> say "%s (ocaml-web)" (OpamVersion.to_string OpamVersion.current)
+  | ("--version" | "version") :: _ -> say "%s (ocaml-playground)" (OpamVersion.to_string OpamVersion.current)
   | _ -> usage ()

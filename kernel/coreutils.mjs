@@ -62,7 +62,7 @@ const cmds = {
     const a = ctx.argv.slice(1);
     const parts = [];
     if (a.length === 0 || a.includes('-s') || a.includes('-a')) parts.push('Linux');
-    if (a.includes('-n') || a.includes('-a')) parts.push('ocaml-web');
+    if (a.includes('-n') || a.includes('-a')) parts.push('ocaml-playground');
     if (a.includes('-r') || a.includes('-a')) parts.push('6.0');
     if (a.includes('-m') || a.includes('-p') || a.includes('-a')) parts.push('x86_64');
     ctx.write(1, parts.join(' ') + '\n');

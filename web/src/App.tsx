@@ -73,8 +73,8 @@ export function App() {
   const { status, settled, progress } = useBoot({ workspace, server, proxy, mobile, hold, packages, notify });
   useKernelSync({ workspace, settled, onPackages: packages.changed, recheck });
 
-  const [side, setSide] = usePersisted<SidePanel | null>("ocaml-web-side", "files", !link.embed);
-  const [sideWidth, setSideWidth] = usePersisted("ocaml-web-side-width", 260);
+  const [side, setSide] = usePersisted<SidePanel | null>("ocaml-playground-side", "files", !link.embed);
+  const [sideWidth, setSideWidth] = usePersisted("ocaml-playground-side-width", 260);
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const [dialog, setDialog] = useState<"share" | "import" | null>(null);
   const closeDialog = () => setDialog(null);

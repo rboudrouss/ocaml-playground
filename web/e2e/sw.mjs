@@ -17,7 +17,7 @@ const repl = async () => {
   await page.waitForFunction(() => [...document.querySelectorAll(".cm-inline-result")].some((e) => e.textContent.includes("val sum : int = 285")), null, { timeout: 120000 });
 };
 const programs = () => page.evaluate(async () => {
-  const cache = await caches.open("ocaml-web");
+  const cache = await caches.open("ocaml-playground");
   return (await cache.keys()).map((r) => /\/ow-program\/([^?]+)/.exec(r.url)?.[1]).filter(Boolean);
 });
 

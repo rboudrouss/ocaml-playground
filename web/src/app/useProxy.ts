@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import type { Notify } from "../ui/useNotices";
 
-const PROXY_KEY = "ocaml-web-proxy";
+const PROXY_KEY = "ocaml-playground-proxy";
 const defaultProxy: string = import.meta.env.VITE_OW_PROXY ?? `${location.origin}/proxy/`;
 
 export function useProxy(notify: Notify) {

@@ -12,7 +12,7 @@ const tabs: BottomTab[] = ["terminal", "output", "problems"];
 type Props = { panel: BottomPanelState; problems: Problems; terminal: RefObject<TerminalHandle | null>; theme: Theme };
 
 export function BottomPanel({ panel: { tab, show, output, clear }, problems, terminal, theme }: Props) {
-  const [height, setHeight] = usePersisted("ocaml-web-bottom-height", Math.round(innerHeight * 0.36));
+  const [height, setHeight] = usePersisted("ocaml-playground-bottom-height", Math.round(innerHeight * 0.36));
   const pre = useRef<HTMLPreElement>(null);
   const open = (t: BottomTab) => {
     show(t);

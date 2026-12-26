@@ -113,7 +113,7 @@ jobs:
         with:
           path: |
             ~/.opam
-            !~/.opam/ocaml-web/emcc-sysroot
+            !~/.opam/ocaml-playground/emcc-sysroot
           key: switch-${{ hashFiles('.github/opam/*') }}
           lookup-only: true
       - if: steps.cached.outputs.cache-hit != 'true'
@@ -123,7 +123,7 @@ jobs:
         with:
           path: |
             ~/.opam
-            !~/.opam/ocaml-web/emcc-sysroot
+            !~/.opam/ocaml-playground/emcc-sysroot
           key: switch-partial-${{ hashFiles('.github/opam/*') }}-
           restore-keys: switch-partial-${{ hashFiles('.github/opam/*') }}-
       - id: install
@@ -135,14 +135,14 @@ jobs:
         with:
           path: |
             ~/.opam
-            !~/.opam/ocaml-web/emcc-sysroot
+            !~/.opam/ocaml-playground/emcc-sysroot
           key: switch-partial-${{ hashFiles('.github/opam/*') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - if: steps.install.outcome == 'success'
         uses: actions/cache/save@v6
         with:
           path: |
             ~/.opam
-            !~/.opam/ocaml-web/emcc-sysroot
+            !~/.opam/ocaml-playground/emcc-sysroot
           key: switch-${{ hashFiles('.github/opam/*') }}
 
   llvm:
@@ -238,7 +238,7 @@ jobs:
         with:
           name: logs-${{ matrix.target }}
           path: |
-            ~/.opam/ocaml-web/emcc-sysroot/${{ matrix.target }}/build/*/*.log
+            ~/.opam/ocaml-playground/emcc-sysroot/${{ matrix.target }}/build/*/*.log
             ${{ matrix.build }}/clibs/*/build/*/*.log
 
   site:

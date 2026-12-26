@@ -18,7 +18,7 @@ import type { Exclusive } from "./useJobs";
 import { initialMode } from "./useMode";
 import { packageName, type usePackages } from "./usePackages";
 
-const TABS_KEY = "ocaml-web-tabs";
+const TABS_KEY = "ocaml-playground-tabs";
 
 type Tabs = { tabs: string[]; active: string | null };
 type Options = {

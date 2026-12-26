@@ -13,7 +13,7 @@ const site = [];
 // [name, url, revision]
 const programs = [];
 
-const CACHE = "ocaml-web";
+const CACHE = "ocaml-playground";
 const scope = new URL("./", self.location.href);
 const siteKey = (path, revision) => `${scope.href}${path}?ow-revision=${revision}`;
 const programKey = (name, revision) => `${scope.href}ow-program/${name}?ow-revision=${revision}`;
@@ -41,12 +41,13 @@ self.addEventListener("install", (e) => {
   })());
 });
 
-// the files of the other versions removed
+// the files of the other versions and the other caches removed
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
     const current = new Set([...site.map(([p, r]) => siteKey(p, r)), ...programs.map(([n, , r]) => programKey(n, r))]);
     const cache = await caches.open(CACHE);
     await Promise.all((await cache.keys()).map((r) => current.has(r.url) || cache.delete(r)));
+    await Promise.all((await caches.keys()).map((name) => name === CACHE || caches.delete(name)));
     await self.clients.claim();
   })());
 });

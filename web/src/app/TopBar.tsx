@@ -16,7 +16,7 @@ type Props = {
 export function TopBar({ mobile, inRepl, onMode, onShare, actions, children }: Props) {
   return (
     <div className="topbar">
-      <span className="brand">OCaml Web</span>
+      <span className="brand">OCaml Playground</span>
       {!mobile && (
         <div className="segmented modes">
           <button className={inRepl ? "on" : ""} onClick={() => onMode("repl")} title="One file, evaluated phrase by phrase">REPL</button>
@@ -27,7 +27,7 @@ export function TopBar({ mobile, inRepl, onMode, onShare, actions, children }: P
       {!link.embed && <button onClick={onShare} title="A link to these files"><Share2 size={14} />{!mobile && " Share"}</button>}
       <span className="topbar-status">
         {children}
-        {link.embed && <a className="open-full" href={standaloneUrl()} target="_blank" rel="noreferrer">{mobile ? "Open" : "Open in OCaml Web"} <ExternalLink size={12} /></a>}
+        {link.embed && <a className="open-full" href={standaloneUrl()} target="_blank" rel="noreferrer">{mobile ? "Open" : "Open in OCaml Playground"} <ExternalLink size={12} /></a>}
       </span>
     </div>
   );

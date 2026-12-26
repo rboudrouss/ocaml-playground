@@ -1,4 +1,4 @@
-# ocaml-web
+# ocaml-playground
 
 An OCaml IDE that runs in the browser, deployed at [ocaml.rboud.com](https://ocaml.rboud.com/).
 
@@ -77,7 +77,7 @@ Downloads from opam.ocaml.org and most source hosts go through a CORS proxy (`we
 
 ### Prerequisites
 
-- an opam switch `ocaml-web` with OCaml 5.5.2, dune 3.25, ocaml-emcc, opam-0install, opam-format and the dependencies of ocaml-lsp-server
+- an opam switch `ocaml-playground` with OCaml 5.5.2, dune 3.25, ocaml-emcc, opam-0install, opam-format and the dependencies of ocaml-lsp-server
 - the development version of c_of_ocaml in that switch: `opam pin add c_of_ocaml git+https://github.com/rboudrouss/C_of_ocaml.git`
 - emsdk in `~/tools/emsdk`
 - cmake, ninja, pnpm

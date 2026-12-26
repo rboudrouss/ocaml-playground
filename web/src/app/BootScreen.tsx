@@ -3,7 +3,7 @@ import { Loader2 } from "lucide-react";
 export function BootScreen({ failed, message }: { failed: boolean; message: string }) {
   return (
     <>
-      <div className="boot-title">OCaml Web</div>
+      <div className="boot-title">OCaml Playground</div>
       {failed ? (
         <>
           <div className="boot-error">{message}</div>

@@ -4,7 +4,7 @@ import { load, store } from "../ui/usePersisted";
 
 export type Mode = "repl" | "project";
 
-const MODE_KEY = "ocaml-web-mode";
+const MODE_KEY = "ocaml-playground-mode";
 const linksToFiles = link.files || link.open.length > 0 || !!link.example || !!link.file;
 
 export const initialMode: Mode = link.mode ?? (linksToFiles ? "project" : load<Mode>(MODE_KEY, "repl"));

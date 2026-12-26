@@ -1,5 +1,5 @@
 {
-  "name": "ocaml-web-app",
+  "name": "ocaml-playground-app",
   "private": true,
   "type": "module",
   "scripts": {

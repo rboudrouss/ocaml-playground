@@ -21,7 +21,7 @@ export type TreeActions = {
 
 type Props = TreeActions & { tree: Entry[]; active: string | null };
 
-const internal = "application/x-ocaml-web-path";
+const internal = "application/x-ocaml-playground-path";
 
 export function FileTree(p: Props) {
   const [closed, setClosed] = useState<Set<string>>(new Set());

@@ -7,7 +7,7 @@ const isAltZ = (e: KeyboardEvent) => {
 };
 
 export function useLineWrap() {
-  const [wrap, setWrap] = usePersisted("ocaml-web-wrap", false);
+  const [wrap, setWrap] = usePersisted("ocaml-playground-wrap", false);
   useEffect(() => {
     const toggle = (e: KeyboardEvent) => {
       if (!isAltZ(e)) return;

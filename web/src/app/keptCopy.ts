@@ -1,4 +1,4 @@
-const KEPT_KEY = "ocaml-web-kept";
+const KEPT_KEY = "ocaml-playground-kept";
 
 export type KeptCopy = { placed: [string, string][]; active: string | null; repl?: boolean; previous?: string | null };
 

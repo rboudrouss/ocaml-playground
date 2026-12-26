@@ -7,7 +7,7 @@ import { temporary } from "../share/link";
 import { useLatest } from "../ui/useLatest";
 import { usePersisted } from "../ui/usePersisted";
 
-export const ORIGINS_KEY = "ocaml-web-origins";
+export const ORIGINS_KEY = "ocaml-playground-origins";
 
 export type OpenFile = { text: string; saved: string };
 export type Workspace = ReturnType<typeof useWorkspace>;
