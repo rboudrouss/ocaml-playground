@@ -1,6 +1,6 @@
 import { type FileEntry, archiveFiles, isArchive, splitTop } from "../files/files";
 import type { Project } from "../files/github";
-import { flatten, mainFile, relative } from "../files/paths";
+import { flatten, mainFile, projectRoots, relative } from "../files/paths";
 import { readDropped, readInput } from "../files/transfer";
 import { kernel } from "../kernel/kernel";
 import { type Notify, messageOf } from "../ui/useNotices";
@@ -10,10 +10,18 @@ import type { Workspace } from "./useWorkspace";
 
 const LISTED_MAX = 3;
 
-type Options = { workspace: Workspace; notify: Notify; installPackages: (names: string[]) => Promise<void> };
+type Options = {
+  workspace: Workspace;
+  notify: Notify;
+  installPackages: (names: string[]) => Promise<void>;
+  buildProjects: (roots: string[]) => Promise<void>;
+};
 
-export function useImports({ workspace, notify, installPackages }: Options) {
+export function useImports({ workspace, notify, installPackages, buildProjects }: Options) {
   const { markEdited, refreshTree, open } = workspace;
+
+  const buildIn = async (dirs: string[], paths: string[]) =>
+    buildProjects(dirs.flatMap((dir) => projectRoots(paths, dir)));
 
   const addLooseFiles = async (dir: string, files: FileEntry[]) => {
     const clashes: string[] = [];
@@ -41,8 +49,9 @@ export function useImports({ workspace, notify, installPackages }: Options) {
       notify(messageOf(e), "error");
     }
     markEdited();
-    await refreshTree();
+    const paths = flatten(await refreshTree()).map((e) => e.path);
     if (placed.length) notify(`Imported ${placed.length > LISTED_MAX ? `${placed.length} items` : placed.map(relative).join(", ")}`);
+    await buildIn(placed, paths);
   };
 
   const importFiles = async (dir: string, list: FileList) => addFound(dir, await readInput(list));
@@ -54,17 +63,20 @@ export function useImports({ workspace, notify, installPackages }: Options) {
     const origin = await addProject(project);
     workspace.addOrigin(origin);
     markEdited();
-    const main = mainFile(flatten(await refreshTree()).map((e) => e.path), origin.dir);
+    const paths = flatten(await refreshTree()).map((e) => e.path);
+    const main = mainFile(paths, origin.dir);
     if (main) await open(main);
     notify(`${project.spec} imported into ${relative(origin.dir)}`);
+    await buildIn([origin.dir], paths);
   };
 
   const openExample = async (example: Example) => {
     const dir = await addExample(example);
     markEdited();
     await open(`${dir}/${example.main}`);
-    await refreshTree();
+    const paths = flatten(await refreshTree()).map((e) => e.path);
     if (example.pkg) await installPackages(example.pkg);
+    await buildIn([dir], paths);
   };
 
   return { importFiles, importDropped, importRepository, openExample };

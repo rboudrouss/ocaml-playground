@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Origin } from "../files/files";
 import { fetchProject } from "../files/github";
-import { WORK, flatten, mainFile, parentOf } from "../files/paths";
+import { WORK, flatten, mainFile, projectRoots } from "../files/paths";
 import { kernel } from "../kernel/kernel";
 import type { useLanguageServer } from "../kernel/useLanguageServer";
 import { useKernelEvents } from "../kernel/useKernelEvents";
@@ -14,7 +14,6 @@ import { link, sharedFiles, temporary } from "../share/link";
 import { type Notify, messageOf } from "../ui/useNotices";
 import { load, store } from "../ui/usePersisted";
 import { type KeptCopy, takeKeptCopy } from "./keptCopy";
-import type { Exclusive } from "./useJobs";
 import { initialMode, linkedReplFile } from "./useMode";
 import { packageName, type usePackages } from "./usePackages";
 
@@ -26,7 +25,7 @@ type Options = {
   server: ReturnType<typeof useLanguageServer>;
   proxy: string;
   mobile: boolean;
-  hold: Exclusive;
+  buildProjects: (roots: string[]) => Promise<void>;
   packages: ReturnType<typeof usePackages>;
   notify: Notify;
 };
@@ -36,7 +35,7 @@ const describeKept = ({ placed, repl, previous }: KeptCopy) => {
   return placed.length ? `Your copy is in ${placed.map(([, to]) => to).join(", ")}` : null;
 };
 
-export function useBoot({ workspace, server, proxy, mobile, hold, packages, notify }: Options) {
+export function useBoot({ workspace, server, proxy, mobile, buildProjects, packages, notify }: Options) {
   const [status, setStatus] = useState<"booting" | "ready" | "error">("booting");
   const [settled, setSettled] = useState(false);
   const [progress, setProgress] = useState("Starting");
@@ -94,11 +93,11 @@ export function useBoot({ workspace, server, proxy, mobile, hold, packages, noti
     if (main) await workspace.open(main);
   };
 
-  const buildProjects = (paths: string[]) => hold(async () => {
-    const roots = paths.filter((p) => p.endsWith("/dune-project")).map(parentOf);
+  const bootRoots = (paths: string[]) => {
+    const roots = projectRoots(paths);
     if (initialMode === "repl") roots.sort((a, b) => Number(b === SCRATCH) - Number(a === SCRATCH));
-    for (const cwd of roots) await (await kernel.exec(["dune", "build"], () => {}, { cwd })).finished;
-  });
+    return roots;
+  };
 
   const boot = async () => {
     const outdated = await kernel.start(proxy, temporary);
@@ -132,7 +131,7 @@ export function useBoot({ workspace, server, proxy, mobile, hold, packages, noti
     if (toInstall.length) await packages.install(toInstall);
 
     server.listen();
-    await buildProjects(paths);
+    await buildProjects(bootRoots(paths));
     setSettled(true);
     await server.start();
     if (!link.embed) await packages.fetchIndex();

@@ -61,16 +61,16 @@ export function App() {
   const bottom = useBottomPanel(hold);
   const packages = usePackages(bottom.exec, notify);
   const server = useLanguageServer();
-  const { diagnostics, recheck, saveAndCheck, build, buildExecutable } = useBuild({ workspace, bottom, idle, exclusive });
+  const { diagnostics, recheck, buildProjects, saveAndCheck, build, buildExecutable } = useBuild({ workspace, bottom, idle, exclusive });
   const { terminal, toplevel, run } = useTerminal({ workspace, bottom, idle, buildExecutable });
   const problems = useProblems({ workspace, fromServer: server.diagnostics, fromBuild: diagnostics });
   const fileActions = useFileActions(workspace, notify);
-  const imports = useImports({ workspace, notify, installPackages: packages.install });
+  const imports = useImports({ workspace, notify, installPackages: packages.install, buildProjects });
 
   const repl = useRef<ReplHandle>(null);
   const [replRunning, setReplRunning] = useState(false);
   const { keep, leave, upgrade } = useSession({ workspace, repl, inRepl, notify });
-  const { status, settled, progress } = useBoot({ workspace, server, proxy, mobile, hold, packages, notify });
+  const { status, settled, progress } = useBoot({ workspace, server, proxy, mobile, buildProjects, packages, notify });
   useKernelSync({ workspace, settled, onPackages: packages.changed, recheck });
 
   const [side, setSide] = usePersisted<SidePanel | null>("ocaml-playground-side", "files", !link.embed);

@@ -36,6 +36,14 @@ export function useBuild({ workspace, bottom, idle, exclusive }: Options) {
     refreshLsp();
   }, [exclusive, refreshLsp]);
 
+  const buildProjects = useCallback(async (roots: string[]) => {
+    if (!roots.length) return;
+    await exclusive(async () => {
+      for (const cwd of roots) await (await kernel.exec(["dune", "build"], () => {}, { cwd })).finished;
+    });
+    lsp.refreshAll();
+  }, [exclusive]);
+
   const saveAndCheck = async (path: string) => {
     if ((await save(path)) && isDuneConfig(path)) await recheck([path]);
   };
@@ -67,5 +75,5 @@ export function useBuild({ workspace, bottom, idle, exclusive }: Options) {
     return { root, path };
   };
 
-  return { diagnostics, recheck, saveAndCheck, build, buildExecutable };
+  return { diagnostics, recheck, buildProjects, saveAndCheck, build, buildExecutable };
 }
