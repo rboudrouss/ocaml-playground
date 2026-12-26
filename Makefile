@@ -39,8 +39,8 @@ all: runtime ocamlc tools llvm dune opam lsp clibs bundle
 
 ## The toolchain #############################################################
 
-# An opam switch with OCaml 5.5.2, dune, ocaml-emcc, opam-0install, opam-format and the
-# dependencies of ocaml-lsp-server
+# An opam switch with OCaml 5.5.2, dune, ocaml-emcc, the development version of c_of_ocaml,
+# opam-0install, opam-format and the dependencies of ocaml-lsp-server
 SWITCH ?= ocaml-web
 EMSDK ?= $(HOME)/tools/emsdk
 # node 26 or later, taken from nvm if present

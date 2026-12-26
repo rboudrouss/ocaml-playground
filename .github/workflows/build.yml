@@ -1,7 +1,7 @@
 name: Build
 
 # Builds, tests and deploys the site (README.md, Deploying) for each push to main, builds and
-# tests pull requests, and rebuilds every Monday when ocaml-emcc has new commits.
+# tests pull requests, and rebuilds every Monday when ocaml-emcc or c_of_ocaml has new commits.
 #
 #   plan     what to redo: all, site or nothing, from the programs of the deployed site (its
 #            version.json, the artifact deployed). A change of the site only since they were built rebuilds the site,
@@ -39,6 +39,7 @@ concurrency:
 
 env:
   OCAML_EMCC: https://github.com/rboudrouss/ocaml-emcc.git
+  C_OF_OCAML: https://github.com/rboudrouss/C_of_ocaml.git
 
 jobs:
   plan:
@@ -46,6 +47,7 @@ jobs:
     outputs:
       redo: ${{ steps.plan.outputs.redo }}
       ocaml-emcc: ${{ steps.plan.outputs.ocaml-emcc }}
+      c-of-ocaml: ${{ steps.plan.outputs.c-of-ocaml }}
       deployed-run: ${{ steps.plan.outputs.deployed-run }}
       llvm-wasm64: ${{ steps.llvm.outputs.wasm64 }}
       llvm-wasm32: ${{ steps.llvm.outputs.wasm32 }}
@@ -63,6 +65,8 @@ jobs:
           programs_in_site='^web/(assets|deploy)\.mjs$'
           ocaml_emcc=$(git ls-remote "$OCAML_EMCC" HEAD | cut -f1)
           test -n "$ocaml_emcc"
+          c_of_ocaml=$(git ls-remote "$C_OF_OCAML" HEAD | cut -f1)
+          test -n "$c_of_ocaml"
           deployed='{}'
           run=$(gh api "repos/$REPO/actions/artifacts?name=deployed&per_page=10" \
             --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
@@ -71,9 +75,9 @@ jobs:
             deployed=$(jq -c '.programs // {}' "$RUNNER_TEMP/deployed/version.json")
           fi
           built=$(jq -r '.commit // empty' <<< "$deployed")
-          echo "ocaml-emcc $ocaml_emcc, deployed programs: $deployed" | cut -c1-300
+          echo "ocaml-emcc $ocaml_emcc, c_of_ocaml $c_of_ocaml, deployed programs: $deployed" | cut -c1-300
           if [ "$EVENT" = schedule ]; then
-            if [ "$ocaml_emcc" = "$(jq -r '.toolchain // empty' <<< "$deployed")" ]; then redo=nothing; else redo=all; fi
+            if [ "$ocaml_emcc $c_of_ocaml" = "$(jq -r '.toolchain // empty' <<< "$deployed")" ]; then redo=nothing; else redo=all; fi
           elif [ "$EVENT" != workflow_dispatch ] && [ -n "$built" ] && git cat-file -e "$built^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$built" HEAD)
             if grep -vE "$site_only" <<< "$changed" | grep -q . || grep -qE "$programs_in_site" <<< "$changed"; then
@@ -85,6 +89,7 @@ jobs:
             redo=all
           fi
           echo "ocaml-emcc=$ocaml_emcc" >> "$GITHUB_OUTPUT"
+          echo "c-of-ocaml=$c_of_ocaml" >> "$GITHUB_OUTPUT"
           echo "deployed-run=$run" >> "$GITHUB_OUTPUT"
           echo "redo=$redo" | tee -a "$GITHUB_OUTPUT"
       # the LLVM part of the Makefile and the emsdk version
@@ -169,6 +174,7 @@ jobs:
         uses: ./.github/actions/toolchain
         with:
           ocaml-emcc: ${{ needs.plan.outputs.ocaml-emcc }}
+          c-of-ocaml: ${{ needs.plan.outputs.c-of-ocaml }}
           target: ${{ matrix.target }}
       - if: steps.cached.outputs.cache-hit != 'true'
         run: make llvm TARGET=${{ matrix.target }} JOBS=4
@@ -203,6 +209,7 @@ jobs:
       - uses: ./.github/actions/toolchain
         with:
           ocaml-emcc: ${{ needs.plan.outputs.ocaml-emcc }}
+          c-of-ocaml: ${{ needs.plan.outputs.c-of-ocaml }}
           target: ${{ matrix.target }}
       - uses: actions/cache/restore@v6
         with:
@@ -262,7 +269,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      TOOLCHAIN: ${{ needs.plan.outputs.ocaml-emcc }}
+      TOOLCHAIN: ${{ needs.plan.outputs.ocaml-emcc }} ${{ needs.plan.outputs.c-of-ocaml }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

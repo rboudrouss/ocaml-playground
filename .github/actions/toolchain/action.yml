@@ -1,8 +1,13 @@
 name: Toolchain
-description: The switch from the cache, ocaml-emcc at the given commit, its sysroot for the target
+description: >-
+  The switch from the cache, ocaml-emcc and c_of_ocaml at the given commits,
+  the sysroot for the target
 inputs:
   ocaml-emcc:
     description: ocaml-emcc's commit
+    required: true
+  c-of-ocaml:
+    description: c_of_ocaml's commit
     required: true
   target:
     description: wasm64 or wasm32
@@ -19,7 +24,9 @@ runs:
         fail-on-cache-miss: true
     - name: ocaml-emcc
       shell: bash
-      run: opam pin add --switch=ocaml-web -y ocaml-emcc "git+https://github.com/rboudrouss/ocaml-emcc.git#${{ inputs.ocaml-emcc }}"
+      run: |
+        opam pin add --switch=ocaml-web -y c_of_ocaml "git+https://github.com/rboudrouss/C_of_ocaml.git#${{ inputs.c-of-ocaml }}"
+        opam pin add --switch=ocaml-web -y ocaml-emcc "git+https://github.com/rboudrouss/ocaml-emcc.git#${{ inputs.ocaml-emcc }}"
     # an older sysroot of the same switch, which ocaml-emcc updates
     - id: sysroot
       uses: actions/cache/restore@v6

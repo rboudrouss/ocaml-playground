@@ -1,5 +1,5 @@
 // node deploy.mjs: the kernel's files into the R2 bucket, the site and its proxy on Cloudflare Workers.
-// version.json records the programs: their commit, ocaml-emcc's (TOOLCHAIN) and their URLs
+// version.json records the programs: their commit, ocaml-emcc's and c_of_ocaml's (TOOLCHAIN) and their URLs
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
