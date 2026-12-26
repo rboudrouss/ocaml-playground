@@ -25,7 +25,7 @@ runs:
     - name: ocaml-emcc
       shell: bash
       run: |
-        opam pin add --switch=ocaml-playground -y c_of_ocaml "git+https://github.com/rboudrouss/C_of_ocaml.git#${{ inputs.c-of-ocaml }}"
+        opam pin add --switch=ocaml-playground -y c_of_ocaml.0.2.0 "git+https://github.com/rboudrouss/C_of_ocaml.git#${{ inputs.c-of-ocaml }}"
         opam pin add --switch=ocaml-playground -y ocaml-emcc "git+https://github.com/rboudrouss/ocaml-emcc.git#${{ inputs.ocaml-emcc }}"
     # an older sysroot of the same switch, which ocaml-emcc updates
     - id: sysroot
