@@ -102,7 +102,7 @@ let run_phrase quiet id (phrase, rewritten) =
       (false, report exn)
   in
   let text = take () in
-  let fields = if text = "Interrupted.\n" then [ ("interrupted", "true") ] else fields in
+  let fields = if String.starts_with ~prefix:"Interrupted.\n" text then [ ("interrupted", "true") ] else fields in
   if not quiet || not ok then
     emit ([ ("t", json_string "result"); ("id", int id); ("ok", bool ok); ("text", json_string text) ] @ fields);
   ok
