@@ -3,7 +3,7 @@
 #
 #   make             the kernel's programs and images in out/ (TARGET=wasm32: out/wasm32/)
 #   make runtime     ocamlrun, chost, the kernel's C wrappers and the REPL's toplevel
-#   make ocamlc      the page's ocamlc (deps/ocaml) and ocamldep
+#   make ocamlc      the page's ocamlc (deps/ocaml), ocamldep, ocamllex and ocamlobjinfo
 #   make tools       ocamlyacc, make, sed, gawk, coreutils, grep, diffutils, findutils and dash
 #   make llvm        clang, wasm-ld and llvm-ar (needs cmake and ninja, the longest build)
 #   make dune        dune (deps/dune)
@@ -212,7 +212,8 @@ ocaml_VERSION := 5.5.2
 ocaml_URL := https://github.com/ocaml/ocaml/releases/download/$(ocaml_VERSION)/ocaml-$(ocaml_VERSION).tar.gz
 ocaml_SHA := bb3ffef5e4fce4f04915b9f254f570663311e1f227fd669aa87a5ef7de9a1523
 
-ocamlc: $(WASM)/ocamlc.wasm $(WASM)/ocamldep.wasm
+OCAML_TOOLS := ocamldep ocamllex ocamlobjinfo
+ocamlc: $(patsubst %,$(WASM)/%.wasm,ocamlc $(OCAML_TOOLS))
 
 # The switch's configuration without a native compiler
 $(OUT)/ocaml/ocamlc.byte: $(SRC)/ocaml/.fetched
@@ -231,13 +232,15 @@ $(OBJ)/ocamlc.bc: $(OUT)/ocaml/ocamlc.byte
 	mkdir -p $(@D)
 	cp $< $@
 
-$(OBJ)/ocamldep.bc: $(OPAM_SWITCH_PREFIX)/bin/ocamldep.byte
+$(OCAML_TOOLS:%=$(OBJ)/%.bc): $(OBJ)/%.bc: $(OPAM_SWITCH_PREFIX)/bin/%.byte
 	mkdir -p $(@D)
 	cp $< $@
 
 $(WASM)/ocamlc.wasm: EXPORT_NAME := createOcamlc
 $(WASM)/ocamldep.wasm: EXPORT_NAME := createOcamldep
-$(WASM)/ocamlc.wasm $(WASM)/ocamldep.wasm: $(WASM)/%.wasm: $(OBJ)/%.bc $(OBJ)/ow-compiled.o $(KERNEL_JS)
+$(WASM)/ocamllex.wasm: EXPORT_NAME := createOcamllex
+$(WASM)/ocamlobjinfo.wasm: EXPORT_NAME := createOcamlobjinfo
+$(patsubst %,$(WASM)/%.wasm,ocamlc $(OCAML_TOOLS)): $(WASM)/%.wasm: $(OBJ)/%.bc $(OBJ)/ow-compiled.o $(KERNEL_JS)
 	mkdir -p $(@D)
 	$(NICE) ocaml-emcc --target $(TARGET) link $< -o $(WASM)/$*.js $(COMPILED) \
 	  -- -sEXPORT_NAME=$(EXPORT_NAME) $(COMPILED_LINK_FLAGS)

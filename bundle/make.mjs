@@ -12,7 +12,7 @@ const target = process.env.OW_TARGET || 'wasm64';
 const outDir = process.env.OW_OUT || path.join(here, '../out');
 const [out = path.join(outDir, 'bundle/base.tar.gz'), ...rest] = process.argv.slice(2);
 const roots = rest.length ? rest : ['ocaml', 'dune', 'ocaml-options-vanilla', 'base-bigarray', 'base-domains', 'base-effects', 'base-nnp'];
-const skipped = /^lib\/ocaml\/compiler-libs\/.*\.cmt$|^bin\/(ocamlc|ocamldep|ocamldoc|ocamldebug|ocamlcmt|ocamlprof|ocamlcp|ocamlmktop)(\.byte)?$|^lib\/ocaml\/expunge$|^lib\/ocaml\/ocamldoc\//;
+const skipped = /^lib\/ocaml\/compiler-libs\/.*\.cmt$|^bin\/(ocamlc|ocamldep|ocamllex|ocamlobjinfo|ocamldoc|ocamldebug|ocamlcmt|ocamlprof|ocamlcp|ocamlmktop)(\.byte)?$|^lib\/ocaml\/expunge$|^lib\/ocaml\/ocamldoc\//;
 const sysroot = execFileSync('ocaml-emcc', ['--target', target, 'env', '--sysroot']).toString().trim();
 // the runtime ID in the names of the compiler's stub libraries, which differs with 31-bit ints
 const hostId = execFileSync('ocamlc', ['-config-var', 'bytecode_runtime_id']).toString().trim();
