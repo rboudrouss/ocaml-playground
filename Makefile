@@ -381,10 +381,10 @@ $(OBJ)/unpack.o: opam-wasm/unpack.c
 	mkdir -p $(@D)
 	emcc $(OE_CFLAGS) $(OPAM_PORTS) -c $< -o $@
 
-$(WASM)/opam.wasm: $(wildcard opam-wasm/bin/*) opam-wasm/dune-project $(OBJ)/unpack.o $(OBJ)/ow.o $(KERNEL_JS)
+$(WASM)/opam.wasm: $(wildcard opam-wasm/bin/*) opam-wasm/dune-project $(OBJ)/unpack.o $(OBJ)/ow-compiled.o $(KERNEL_JS)
 	cd opam-wasm
-	$(NICE) ocaml-emcc --target $(TARGET) build $(CURDIR)/$(WASM)/opam.js --exe bin/main --interpreted --jspi \
-	  -l $(OBJ)/ow.o -l $(OBJ)/unpack.o -- -sEXPORT_NAME=createOpam $(OPAM_PORTS) $(OCAML_LINK_FLAGS)
+	$(NICE) ocaml-emcc --target $(TARGET) build $(CURDIR)/$(WASM)/opam.js --exe bin/main $(COMPILED) \
+	  -l $(OBJ)/unpack.o -- -sEXPORT_NAME=createOpam $(OPAM_PORTS) $(COMPILED_LINK_FLAGS)
 
 ## C libraries ###############################################################
 

@@ -66,8 +66,7 @@ Available commands include `ocaml`, `ocamlc`, `ocamllex`, `ocamlyacc`, `dune`, `
 
 The programs are built with [ocaml-emcc](https://github.com/rboudrouss/ocaml-emcc) and run as emscripten modules in a small JavaScript kernel. The kernel provides processes, pipes and a shared file system.
 
-- `ocamllsp`, `dune`, `ocamlc` and `ocamldep` are compiled to wasm through C ([c_of_ocaml](https://github.com/rboudrouss/C_of_ocaml)), with small patches.
-- `opam` (built on opam-format and opam-0install) is bytecode linked with its interpreter.
+- `ocamllsp`, `dune`, `opam` (built on opam-format and opam-0install), `ocamlc` and `ocamldep` are compiled to wasm through C ([c_of_ocaml](https://github.com/rboudrouss/C_of_ocaml)), with small patches.
 - The other OCaml tools (`ocaml`, `ocamllex`…) and the programs you build are bytecode running on an `ocamlrun` built for wasm.
 - `sh` is dash. The kernel emulates `fork` by copying the process.
 - `cc` is clang and wasm-ld 23 built for the kernel.
