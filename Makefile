@@ -361,10 +361,10 @@ dune: $(WASM)/dune.wasm
 opam: $(WASM)/opam.wasm
 lsp: $(WASM)/ocamllsp.wasm
 
-$(WASM)/dune.wasm: $(SRC)/dune/.fetched $(OBJ)/ow.o $(KERNEL_JS)
+$(WASM)/dune.wasm: $(SRC)/dune/.fetched $(OBJ)/ow-compiled.o $(KERNEL_JS)
 	cd $(SRC)/dune
-	$(NICE) ocaml-emcc --target $(TARGET) build $(CURDIR)/$(WASM)/dune.js --exe bin/main --interpreted --jspi \
-	  -l $(OBJ)/ow.o -- -sEXPORT_NAME=createDune $(OCAML_LINK_FLAGS)
+	$(NICE) ocaml-emcc --target $(TARGET) build $(CURDIR)/$(WASM)/dune.js --exe bin/main $(COMPILED) \
+	  -- -sEXPORT_NAME=createDune $(COMPILED_LINK_FLAGS)
 
 # lev's bindings to libev replaced by an implementation on Unix.select
 $(WASM)/ocamllsp.wasm: $(SRC)/ocaml-lsp-server/.fetched $(wildcard deps/ocaml-lsp-server/lev/*) $(OBJ)/ow-compiled.o $(KERNEL_JS)
