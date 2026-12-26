@@ -102,14 +102,17 @@ comma := ,
 # libc functions the kernel replaces (runtime/ow_posix.c), and OCaml primitives (runtime/ow.c)
 WRAPPED_LIBC := waitpid wait wait4 getpid getppid kill __wasi_fd_read poll select pipe pipe2 system \
   posix_spawn posix_spawnp execv execve execvp execvpe fcntl signal sigaction
-WRAPPED := $(WRAPPED_LIBC) caml_unix_spawn caml_unix_sigprocmask spawn_unix_byte dlsym caml_dlsym \
-  caml_bytecode_interpreter
+WRAPPED_COMPILED := $(WRAPPED_LIBC) caml_unix_spawn caml_unix_sigprocmask spawn_unix_byte
+WRAPPED := $(WRAPPED_COMPILED) dlsym caml_dlsym caml_bytecode_interpreter
 KERNEL_JS := runtime/library_ow.js runtime/pre.js
 KERNEL_FLAGS := -sMODULARIZE=1 -sEXPORT_ES6=1 -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
   -sEXPORTED_RUNTIME_METHODS=FS,PROXYFS,callMain -lproxyfs.js \
   --js-library $(CURDIR)/runtime/library_ow.js --pre-js $(CURDIR)/runtime/pre.js
-# an OCaml program, linked with $(OBJ)/ow.o
+# an interpreted OCaml program, linked with $(OBJ)/ow.o
 OCAML_LINK_FLAGS := $(KERNEL_FLAGS) $(addprefix -Wl$(comma)--wrap=,$(WRAPPED))
+# a compiled OCaml program
+COMPILED_LINK_FLAGS := $(KERNEL_FLAGS) $(addprefix -Wl$(comma)--wrap=,$(WRAPPED_COMPILED))
+COMPILED := --jspi -l $(OBJ)/ow-compiled.o
 # a C program, linked with $(OBJ)/libow_posix.a
 C_LINK_FLAGS := $(WASM_M) -O2 -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=$(MAXIMUM_MEMORY) -sSTACK_SIZE=8MB -sJSPI \
   $(KERNEL_FLAGS) $(addprefix -Wl$(comma)--wrap=,$(WRAPPED_LIBC))
@@ -143,6 +146,13 @@ $(OBJ)/interp.o: $(OCAML_RUNTIME)/interp.c deps/ocamlrun/interp-poll.patch
 	  -Dcaml_bytecode_interpreter=__wrap_caml_bytecode_interpreter -c $(OBJ)/interp/runtime/interp.c -o $@
 
 $(OBJ)/ow.o: $(OBJ)/ow_caml.o $(OBJ)/ow_posix.o $(OBJ)/interp.o
+	emcc $(WASM_M) -r $^ -o $@
+
+$(OBJ)/yield.o: runtime/yield.c runtime/ow.h
+	mkdir -p $(@D)
+	emcc $(OE_CFLAGS) -c $< -o $@
+
+$(OBJ)/ow-compiled.o: $(OBJ)/ow_caml.o $(OBJ)/ow_posix.o $(OBJ)/yield.o
 	emcc $(WASM_M) -r $^ -o $@
 
 $(OBJ)/libow_posix.a: $(OBJ)/ow_posix.o
@@ -342,13 +352,13 @@ $(WASM)/dune.wasm: $(SRC)/dune/.fetched $(OBJ)/ow.o $(KERNEL_JS)
 	  -l $(OBJ)/ow.o -- -sEXPORT_NAME=createDune $(OCAML_LINK_FLAGS)
 
 # lev's bindings to libev replaced by an implementation on Unix.select
-$(WASM)/ocamllsp.wasm: $(SRC)/ocaml-lsp-server/.fetched $(wildcard deps/ocaml-lsp-server/lev/*) $(OBJ)/ow.o $(KERNEL_JS)
+$(WASM)/ocamllsp.wasm: $(SRC)/ocaml-lsp-server/.fetched $(wildcard deps/ocaml-lsp-server/lev/*) $(OBJ)/ow-compiled.o $(KERNEL_JS)
 	lev=$(SRC)/ocaml-lsp-server/submodules/lev/lev/src
 	rm -f $$lev/lev_stubs.c $$lev/config.h
 	cp deps/ocaml-lsp-server/lev/lev.ml deps/ocaml-lsp-server/lev/lev.mli $$lev/
 	cd $(SRC)/ocaml-lsp-server
 	$(NICE) ocaml-emcc --target $(TARGET) build $(CURDIR)/$(WASM)/ocamllsp.js --exe ocaml-lsp-server/bin/main \
-	  --interpreted --jspi -l $(OBJ)/ow.o -- -sEXPORT_NAME=createOcamllsp $(OCAML_LINK_FLAGS)
+	  $(COMPILED) -- -sEXPORT_NAME=createOcamllsp $(COMPILED_LINK_FLAGS)
 
 OPAM_PORTS := -sUSE_ZLIB=1 -sUSE_BZIP2=1
 

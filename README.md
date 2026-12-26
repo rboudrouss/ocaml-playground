@@ -66,8 +66,9 @@ Available commands include `ocaml`, `ocamlc`, `ocamllex`, `ocamlyacc`, `dune`, `
 
 The programs are built with [ocaml-emcc](https://github.com/rboudrouss/ocaml-emcc) and run as emscripten modules in a small JavaScript kernel. The kernel provides processes, pipes and a shared file system.
 
-- OCaml tools (`ocaml`, `ocamlc`…) are bytecode running on an `ocamlrun` built for wasm.
-- `dune`, `opam` (built on opam-format and opam-0install) and `ocamllsp` are built for wasm, with small patches.
+- `ocamllsp` is compiled to wasm through C ([c_of_ocaml](https://github.com/rboudrouss/C_of_ocaml)), with small patches.
+- `dune` and `opam` (built on opam-format and opam-0install) are bytecode linked with its interpreter, with small patches.
+- The other OCaml tools (`ocaml`, `ocamlc`…) are bytecode running on an `ocamlrun` built for wasm.
 - `sh` is dash. The kernel emulates `fork` by copying the process.
 - `cc` is clang and wasm-ld 23 built for the kernel.
 
@@ -109,7 +110,7 @@ make e2e                          # the IDE in Chromium with Playwright
 | Path | Contents |
 | --- | --- |
 | `kernel/` | the JavaScript kernel |
-| `runtime/` | the glue between `ocamlrun` and the kernel, and the REPL's toplevel |
+| `runtime/` | the glue between the OCaml programs and the kernel, and the REPL's toplevel |
 | `bundle/` | the images of `/opam` and of the C headers |
 | `opam-wasm/` | the opam built for the page |
 | `deps/` | patches to the projects built for the kernel, and to some opam packages (`deps/packages/`) |

@@ -108,7 +108,7 @@ CAMLprim value __wrap_spawn_unix_byte(value *argv)
 extern int ow_js_poll(void);
 extern void ow_js_yield(void);
 
-/* called by the interpreter now and then (deps/ocamlrun) */
+/* called now and then, by the interpreter (deps/ocamlrun) or after a minor GC (yield.c) */
 void ow_poll(void)
 {
   if (ow_js_poll()) ow_js_yield();
