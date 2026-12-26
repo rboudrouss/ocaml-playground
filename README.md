@@ -53,9 +53,9 @@ Available commands include `ocaml`, `ocamlc`, `ocamllex`, `ocamlyacc`, `dune`, `
 | --- | --- |
 | `?open=owner/repo[@ref][:folder]` | Open a GitHub repository, a folder of it, or an archive URL |
 | `?pkg=NAME[.VERSION]` | Install an opam package on load |
-| `?file=PATH` | Show this file (relative to `/work`) |
+| `?file=PATH` | Show this file (relative to `/work`). With `?open`, `?example` or shared files, an `.ml` file opens in the REPL |
 | `?example=NAME` | Open an example: `hello`, `effects`, `cstubs`, `json` |
-| `?repl`, `?project` | Open the REPL or the files |
+| `?repl`, `?project` | Open the REPL or the files. Without them, a link opening files shows the project |
 | `?temp` | Open a temporary session with the starter project |
 | `?embed` | Show only the editor and the terminal, for an iframe |
 | `?wasm32` | Use the compatibility mode (wasm32 programs) |

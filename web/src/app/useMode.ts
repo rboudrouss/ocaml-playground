@@ -5,9 +5,12 @@ import { load, store } from "../ui/usePersisted";
 export type Mode = "repl" | "project";
 
 const MODE_KEY = "ocaml-playground-mode";
-const linksToFiles = link.files || link.open.length > 0 || !!link.example || !!link.file;
+const linksToFiles = link.files || link.open.length > 0 || !!link.example;
 
-export const initialMode: Mode = link.mode ?? (linksToFiles ? "project" : load<Mode>(MODE_KEY, "repl"));
+export const linkedReplFile = link.mode !== "project" && linksToFiles && link.file?.endsWith(".ml") ? link.file : null;
+
+export const initialMode: Mode =
+  link.mode ?? (linkedReplFile ? "repl" : linksToFiles || link.file ? "project" : load<Mode>(MODE_KEY, "repl"));
 export const storeMode = (mode: Mode) => store(MODE_KEY, mode);
 
 export function useMode(mobile: boolean) {

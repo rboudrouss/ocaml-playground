@@ -9,13 +9,13 @@ import { target } from "../kernel/wasm";
 import { addExample, addProject, textEntries } from "../project/addFiles";
 import { examples } from "../project/examples";
 import type { Workspace } from "../project/useWorkspace";
-import { SCRATCH, ensureScratch } from "../repl/scratch";
+import { SCRATCH, SCRATCH_FILE, ensureScratch } from "../repl/scratch";
 import { link, sharedFiles, temporary } from "../share/link";
 import { type Notify, messageOf } from "../ui/useNotices";
 import { load, store } from "../ui/usePersisted";
 import { type KeptCopy, takeKeptCopy } from "./keptCopy";
 import type { Exclusive } from "./useJobs";
-import { initialMode } from "./useMode";
+import { initialMode, linkedReplFile } from "./useMode";
 import { packageName, type usePackages } from "./usePackages";
 
 const TABS_KEY = "ocaml-playground-tabs";
@@ -75,6 +75,12 @@ export function useBoot({ workspace, server, proxy, mobile, hold, packages, noti
     return null;
   };
 
+  const linkedReplText = async () => {
+    const path = initialMode === "repl" && linkedReplFile && `${WORK}/${linkedReplFile}`;
+    if (!path || path === SCRATCH_FILE || !(await kernel.exists(path))) return undefined;
+    return kernel.read(path);
+  };
+
   const openFirstFiles = async (paths: string[], linked: (string | null | undefined)[], openedDir?: string) => {
     const first = linked.find((p) => p && paths.includes(p));
     if (first) return workspace.open(first);
@@ -102,7 +108,7 @@ export function useBoot({ workspace, server, proxy, mobile, hold, packages, noti
     const opened = await openLinkedProjects();
     const shared = await addSharedFiles();
     const linked = await addLinkedExample();
-    if (initialMode === "repl" || mobile) await ensureScratch();
+    if (initialMode === "repl" || mobile) await ensureScratch(await linkedReplText());
     if (temporary && (await kernel.tree(WORK)).length === 0) await kernel.template();
     const paths = flatten(await workspace.refreshTree()).filter((e) => !e.dir).map((e) => e.path);
     if (opened.length) workspace.setOrigins(opened);

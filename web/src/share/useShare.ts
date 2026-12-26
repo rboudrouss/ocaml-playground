@@ -80,7 +80,7 @@ export function useShare({ active, project, origins, prepare, repl = false }: Sh
     packages: options.packages && hasPackages ? packages : [],
     active: !repl && active && isShared(active) ? active : null,
     pin: options.pin,
-    repl,
+    mode: repl ? "repl" as const : dir !== null && dir !== active ? "project" as const : null,
   };
   const key = JSON.stringify([
     repl ? replPaths : dir, options.references && related.length > 0, options.packages && hasPackages, options.pin, active, files?.length,

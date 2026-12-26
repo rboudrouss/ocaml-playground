@@ -8,7 +8,7 @@ export type ShareContents = {
   packages: [name: string, version: string][];
   active: string | null;
   pin: boolean;
-  repl: boolean;
+  mode: "repl" | "project" | null;
 };
 export type ShareLink = { url: string; binaries: number };
 
@@ -24,7 +24,7 @@ function folderNames(origins: Origin[]) {
   return names;
 }
 
-export async function buildShareLink({ files, origins, packages, active, pin, repl }: ShareContents): Promise<ShareLink> {
+export async function buildShareLink({ files, origins, packages, active, pin, mode }: ShareContents): Promise<ShareLink> {
   const folders = folderNames(origins);
   const locate = (path: string) => {
     const origin = origins.find((o) => within(path, o.dir));
@@ -45,7 +45,7 @@ export async function buildShareLink({ files, origins, packages, active, pin, re
       open: origins.map((o) => (pin ? o.pinned : o.spec)),
       pkg: packages.map(([name, version]) => (pin ? `${name}.${version}` : name)),
       file: active && locate(active).sharedPath,
-      repl,
+      mode,
     },
   );
   return { url, binaries: changed.length - texts.length };

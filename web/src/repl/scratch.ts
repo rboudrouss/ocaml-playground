@@ -43,10 +43,10 @@ export async function writeLibs(libs: string[]) {
   await kernel.write(DUNE, duneFile(libs.filter((_, i) => !ppx[i]), libs.filter((_, i) => ppx[i])));
 }
 
-export async function ensureScratch() {
-  if (!(await kernel.exists(SCRATCH_FILE))) {
+export async function ensureScratch(text?: string) {
+  if (text !== undefined || !(await kernel.exists(SCRATCH_FILE))) {
     await kernel.write(`${SCRATCH}/dune-project`, "(lang dune 3.0)\n");
-    await kernel.write(SCRATCH_FILE, starter);
+    await kernel.write(SCRATCH_FILE, text ?? starter);
   }
   const dune = (await kernel.exists(DUNE)) ? await kernel.read(DUNE) : "";
   const libs = libsOf(dune);
