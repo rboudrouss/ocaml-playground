@@ -819,9 +819,11 @@ let update () =
     fail "could not download %s" index_url
   end;
   extract ~strip:false new_index new_repo;
-  rm_rf repo;
+  let old_repo = new_repo ^ ".old" in
+  if Sys.file_exists repo then Sys.rename repo old_repo;
   Sys.rename new_repo repo;
   Sys.rename new_index index;
+  rm_rf old_repo;
   say "Updated the package index: %d packages" (List.length (ls packages_dir))
 
 let var = function
