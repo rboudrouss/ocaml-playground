@@ -2,7 +2,7 @@
 // Those of the wasm32 build (make compat) are served under wasm32/
 const programs = [
   'ocamlrun', 'chost', 'dune', 'opam', 'ocamllsp', 'ocamlc', 'ocamldep', 'ocamllex', 'ocamlobjinfo',
-  'ocamlyacc', 'make', 'sed', 'gawk', 'coreutils', 'grep', 'diff', 'cmp', 'find', 'xargs', 'dash',
+  'ocamlyacc', 'repl', 'make', 'sed', 'gawk', 'coreutils', 'grep', 'diff', 'cmp', 'find', 'xargs', 'dash',
   'clang', 'lld', 'llvm-ar',
 ];
 

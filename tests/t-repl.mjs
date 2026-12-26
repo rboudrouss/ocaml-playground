@@ -49,6 +49,27 @@ check('stops at the error', !results.some((r) => r.text.includes('never')), out)
 ms = await request('run', 'n * 10;;');
 check('the session goes on', ms.some((m) => m.t === 'result' && m.text.includes('- : int = 30')), out);
 
+const text = async (source) => {
+  const at = out.length;
+  await request('run', source);
+  return out.slice(at).split('\x01').map((s, i) => (i % 2 ? JSON.parse(s).text || '' : s)).join('');
+};
+const state = `type _ Effect.t += Get : int Effect.t
+let rec sum n = if n = 0 then 0 else Effect.perform Get + sum (n - 1)
+let _ = Effect.Deep.match_with (fun () -> List.fold_left (fun a n -> a + sum n) 0 [1; 2; 3]) ()
+  { retc = string_of_int; exnc = raise;
+    effc = fun (type a) (e : a Effect.t) -> match e with
+      | Get -> Some (fun (k : (a, _) Effect.Deep.continuation) -> Effect.Deep.continue k 2) | _ -> None }
+`;
+let shown = await text(state);
+check('effects through the standard library', shown.includes('- : string = "12"'), shown);
+shown = await text('let rec fact n = if n = 0 then 1 else n * fact (n - 1);;\n#trace fact;;\nfact 2;;\n#untrace fact;;\n');
+check('#trace', shown.includes('fact <-- 2') && shown.includes('fact --> 2'), shown);
+shown = await text('Printexc.record_backtrace true;;\nlet f x = if x <> "" then raise (Failure x) else x\nlet g x = f x ^ "."\nlet _ = g "raised"\n');
+check('backtraces', shown.includes('Exception: Failure "raised".\nRaised at f in file "//toplevel//", line 2') && shown.includes('Called from g in file "//toplevel//", line 3'), shown);
+shown = await text('Format.printf "@[a@,b@]";;\nlet after = ();;\n');
+check('Format output shown with its phrase', /ab.*val after/s.test(shown), shown);
+
 const loop = 'let rec loop () = loop ();;\nloop ();;\n';
 input.push(`run ${loop.length}\n${loop}`);
 await sleep(1000);

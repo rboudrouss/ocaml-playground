@@ -18,7 +18,10 @@ let json_string s =
   Buffer.add_char b '"';
   Buffer.contents b
 
+let flush_evaluated_formats = ref ignore
+
 let emit fields =
+  (try !flush_evaluated_formats () with _ -> ());
   flush stdout;
   flush stderr;
   print_string mark;
@@ -143,15 +146,82 @@ let rec serve () =
        | _ -> ());
       serve ()
 
+(* The units of the standard library the evaluated code shares with this program, for their state
+   and their exceptions. The others are loaded as bytecode: an effect does not go through a
+   compiled function. *)
+let shared_units =
+  [ "CamlinternalFormatBasics"; "CamlinternalMod"; "Stdlib"; "Stdlib__Atomic"; "Stdlib__Callback"; "Stdlib__Domain";
+    "Stdlib__Filename"; "Stdlib__Gc"; "Stdlib__Marshal"; "Stdlib__Obj"; "Stdlib__Printexc"; "Stdlib__Sys"; "Stdlib__Type" ]
+
+let load_unit ic (cu : Cmo_format.compilation_unit) =
+  seek_in ic cu.cu_pos;
+  let code = Bigarray.Array1.create Bigarray.Char Bigarray.c_layout cu.cu_codesize in
+  if In_channel.really_input_bigarray ic code 0 cu.cu_codesize = None then raise End_of_file;
+  Symtable.patch_object code cu.cu_reloc;
+  Symtable.update_global_table ();
+  let _, run = Meta.reify_bytecode code [||] None in
+  ignore (run ())
+
+let load_units library wanted =
+  In_channel.with_open_bin (Filename.concat Config.standard_library library) (fun ic ->
+    seek_in ic (String.length Config.cma_magic_number);
+    seek_in ic (input_binary_int ic);
+    let lib : Cmo_format.library = input_value ic in
+    List.iter
+      (fun (cu : Cmo_format.compilation_unit) -> if wanted (Symtable.Compunit.name cu.cu_name) then load_unit ic cu)
+      lib.lib_units)
+
+let unit_global name = Symtable.Global.Glob_compunit (Cmo_format.Compunit name)
+
+(* the arity of a closure, the first byte of its second field, is 0 for those of the bytecode *)
+let is_compiled f =
+  Obj.tag f = Obj.closure_tag && Nativeint.shift_right_logical (Obj.raw_field f 1) (Nativeint.size - 8) <> 0n
+
+(* Sys as the evaluated code sees it: that of this program, run by the bytecode interpreter *)
+let evaluated_sys () =
+  let sys = Obj.dup (Symtable.get_global_value (unit_global "Stdlib__Sys")) in
+  for i = 0 to Obj.size sys - 1 do
+    if Obj.field sys i == Obj.repr Sys.backend_type then Obj.set_field sys i (Obj.repr Sys.Bytecode)
+  done;
+  sys
+
+module type FORMAT = module type of Format
+
+let load_stdlib () =
+  Symtable.assign_global_value (unit_global "Stdlib__Sys") (evaluated_sys ());
+  load_units "stdlib.cma" (fun name -> not (List.mem name shared_units));
+  let module F = (val (Obj.obj (Symtable.get_global_value (unit_global "Stdlib__Format")) : (module FORMAT))) in
+  flush_evaluated_formats := fun () -> F.pp_print_flush F.std_formatter (); F.pp_print_flush F.err_formatter ()
+
+(* #trace replaces the code of a function of the bytecode, which Trace and Topmain do as bytecode *)
+let rec add_trace_directive trace =
+  match Toploop.get_directive_info "trace" with
+  | Some info -> Toploop.add_directive "trace" (Directive_ident (trace_bytecode trace)) info
+  | None -> ()
+
+and trace_bytecode trace lid =
+  match Env.find_value_by_name lid !Toploop.toplevel_env with
+  | path, { val_kind = Val_reg; _ } when is_compiled (Toploop.eval_value_path !Toploop.toplevel_env path) ->
+      Format.printf "%a is a compiled function and cannot be traced.@." Printtyp.longident lid
+  | _ | (exception Not_found) -> trace lid
+
+let load_trace lid =
+  load_units "compiler-libs/ocamltoplevel.cma" (fun name -> name = "Trace" || name = "Topmain");
+  match Toploop.get_directive "trace" with
+  | Some (Directive_ident trace) -> add_trace_directive trace; trace lid
+  | _ -> ()
+
 let () =
   Clflags.debug := true;
   Compmisc.read_clflags_from_env ();
   if not (Toploop.prepare Format.err_formatter ()) then exit 2;
+  load_stdlib ();
   Compmisc.init_path ();
   Format.pp_set_margin ppf 78;
   Location.formatter_for_warnings := ppf;
   Toploop.add_directive "require" (Directive_string ignore)
     { section = "Loading code"; doc = "Libraries are added with the REPL's Libraries bar, which installs them." };
+  add_trace_directive load_trace;
   Sys.catch_break true;
   emit [ ("t", json_string "ready") ];
   serve ()

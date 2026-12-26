@@ -14,6 +14,7 @@ export const programs = {
   ocamllex: ['/opam/bin/ocamllex'],
   ocamlobjinfo: ['/opam/bin/ocamlobjinfo'],
   ocamlyacc: ['/opam/bin/ocamlyacc'],
+  repl: ['/usr/lib/ow/repl'],
   make: ['/bin/make', '/usr/bin/make'],
   sed: ['/bin/sed', '/usr/bin/sed'],
   gawk: ['/bin/awk', '/usr/bin/awk', '/bin/gawk', '/usr/bin/gawk'],

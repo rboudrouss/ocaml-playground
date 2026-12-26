@@ -125,7 +125,7 @@ C_CFLAGS = $(filter-out -pthread -fPIC,$(OE_CFLAGS))
 
 ## The runtime ###############################################################
 
-runtime: $(WASM)/ocamlrun.wasm $(WASM)/chost.wasm $(OUT)/empty.so $(OUT)/ocaml/repl.byte
+runtime: $(WASM)/ocamlrun.wasm $(WASM)/chost.wasm $(OUT)/empty.so $(WASM)/repl.wasm
 
 $(OBJ)/ow_posix.o: runtime/ow_posix.c runtime/ow.h
 	mkdir -p $(@D)
@@ -155,6 +155,9 @@ $(OBJ)/yield.o: runtime/yield.c runtime/ow.h
 $(OBJ)/ow-compiled.o: $(OBJ)/ow_caml.o $(OBJ)/ow_posix.o $(OBJ)/yield.o
 	emcc $(WASM_M) -r $^ -o $@
 
+$(OBJ)/ow-repl.o: $(OBJ)/ow_caml.o $(OBJ)/ow_posix.o $(OBJ)/interp.o $(OBJ)/yield.o
+	emcc $(WASM_M) -r $^ -o $@
+
 $(OBJ)/libow_posix.a: $(OBJ)/ow_posix.o
 	rm -f $@
 	emar rcs $@ $<
@@ -167,13 +170,6 @@ $(OUT)/empty.so:
 	mkdir -p $(@D) $(OBJ)
 	echo 'int ow_empty_side_module;' > $(OBJ)/empty.c
 	emcc $(WASM_M) -sSIDE_MODULE=1 -O2 $(OBJ)/empty.c -o $@
-
-# the REPL's toplevel, bytecode of the host switch
-$(OUT)/ocaml/repl.byte: runtime/repl.ml
-	mkdir -p $(OBJ)/repl $(@D)
-	cp $< $(OBJ)/repl/
-	cd $(OBJ)/repl
-	ocamlfind ocamlc -package compiler-libs.toplevel -linkpkg -linkall repl.ml -o $(CURDIR)/$@
 
 $(OBJ)/launcher.bc: runtime/launcher.ml
 	mkdir -p $(@D)
@@ -199,6 +195,30 @@ $(WASM)/ocamlrun.wasm: $(OBJ)/launcher.bc $(OBJ)/ow.o $(OBJ)/libc-symbols runtim
 	link >/dev/null 2>&1 || true
 	python3 runtime/exports.py ocamlrun $(WASM)/.ocamlrun.ocaml-emcc/exports.json $(OBJ)/libc-symbols "$(WRAPPED)" > $(OBJ)/exports.json
 	link -sEXPORTED_FUNCTIONS=@$(OBJ)/exports.json
+
+# the REPL's toplevel compiled, with the interpreter for the code it evaluates and, as ocamlrun,
+# the stubs of the standard libraries and the C library for the packages' stubs
+OCAML_STUBS := $(patsubst %,$(OCAML_RUNTIME)/../../../lib/lib%.a,unixbyt camlstrbyt threads camlruntime_eventsbyt)
+$(OBJ)/repl-symbols: $(OBJ)/libc-symbols
+	$(EMSDK)/upstream/bin/llvm-nm --defined-only --extern-only --format=just-symbols $(OCAML_STUBS) \
+	  | grep -v ':$$' | sort -u - $< > $@
+
+$(WASM)/repl.wasm: $(OBJ)/repl/repl.bc $(OBJ)/ow-repl.o $(OBJ)/repl-symbols runtime/exports.py $(KERNEL_JS)
+	mkdir -p $(@D)
+	link() {
+	  $(NICE) ocaml-emcc --target $(TARGET) link $< -o $(WASM)/repl.js --arbitrary-bytecode interpreted --jspi \
+	    -l $(OBJ)/ow-repl.o -- -sEXPORT_NAME=createRepl $(OCAML_LINK_FLAGS) \
+	    -Wl,--whole-archive $(OCAML_STUBS) -Wl,--no-whole-archive "$$@"
+	}
+	link >/dev/null 2>&1 || true
+	python3 runtime/exports.py ocamlrun $(WASM)/.repl.ocaml-emcc/exports.json $(OBJ)/repl-symbols "$(WRAPPED)" > $(OBJ)/repl-exports.json
+	link -sEXPORTED_FUNCTIONS=@$(OBJ)/repl-exports.json
+
+$(OBJ)/repl/repl.bc: runtime/repl.ml
+	mkdir -p $(@D)
+	cp $< $(@D)/
+	cd $(@D)
+	ocamlfind ocamlc -package compiler-libs.toplevel -linkpkg -linkall repl.ml -o repl.bc
 
 $(WASM)/chost.wasm: $(OBJ)/chost.o $(OBJ)/ow_posix.o $(OBJ)/libc-symbols runtime/exports.py $(KERNEL_JS)
 	mkdir -p $(@D)
@@ -407,7 +427,7 @@ $(CLIBS_DIR)/.built: $(wildcard deps/recipes/*/recipe.sh)
 bundle: $(OUT)/bundle/base.tar.gz $(OUT)/bundle/cc.tar.gz
 
 # /opam: the switch's compiler, stdlib and dune libraries
-$(OUT)/bundle/base.tar.gz: bundle/make.mjs bundle/host.mjs kernel/tar.mjs $(OUT)/ocaml/ocamlc.byte $(OUT)/ocaml/repl.byte $(OUT)/empty.so $(wildcard deps/packages/*/*.patch)
+$(OUT)/bundle/base.tar.gz: bundle/make.mjs bundle/host.mjs kernel/tar.mjs $(OUT)/ocaml/ocamlc.byte $(OUT)/empty.so $(wildcard deps/packages/*/*.patch)
 	node bundle/make.mjs $@
 
 # the C headers of the page's clang, and the C libraries

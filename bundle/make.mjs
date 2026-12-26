@@ -52,7 +52,6 @@ for (const [name, version] of pkgs) {
   entries.push({ path: d + 'preinstalled', type: 'file', data: '' });
 }
 entries.push({ path: 'opam/lib/stublibs', type: 'dir' });
-entries.push({ path: 'usr/lib/ow/repl', type: 'file', data: stripDebug(fs.readFileSync(path.join(outDir, 'ocaml/repl.byte'))), mode: 0o755 });
 const patches = path.join(here, '../deps/packages');
 for (const d of fs.readdirSync(patches))
   for (const f of fs.readdirSync(path.join(patches, d)))
