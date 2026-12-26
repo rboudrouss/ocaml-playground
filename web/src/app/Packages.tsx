@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Download, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { Check, Download, ListFilter, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { kernel, type Packages as Pkgs } from "../kernel/kernel";
+import { usePersisted } from "../ui/usePersisted";
 
 type Props = { busy: boolean; fetchingIndex: boolean; runOpam: (args: string[]) => Promise<number>; version: number };
 
@@ -10,6 +11,7 @@ export function Packages({ busy, fetchingIndex, runOpam, version }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [versions, setVersions] = useState<string[]>([]);
   const [choice, setChoice] = useState("");
+  const [requestedOnly, setRequestedOnly] = usePersisted("ocaml-playground-requested-only", false);
 
   const refresh = () => kernel.packages().then(setPkgs);
   useEffect(() => { refresh(); }, [version]);
@@ -21,11 +23,11 @@ export function Packages({ busy, fetchingIndex, runOpam, version }: Props) {
   const shown = useMemo(() => {
     if (!pkgs) return [];
     const q = query.trim().toLowerCase();
-    const inst = Object.keys(pkgs.installed);
+    const inst = requestedOnly ? pkgs.roots : Object.keys(pkgs.installed);
     const all = pkgs.names.length ? pkgs.names : inst;
-    const list = q ? all.filter((n) => n.includes(q)) : all.filter((n) => pkgs.installed[n] !== undefined);
+    const list = q ? all.filter((n) => n.includes(q)) : [...inst];
     return list.sort((a, b) => (q ? (a.startsWith(q) ? 0 : 1) - (b.startsWith(q) ? 0 : 1) || a.localeCompare(b) : a.localeCompare(b))).slice(0, 300);
-  }, [pkgs, query]);
+  }, [pkgs, query, requestedOnly]);
 
   const noIndex = pkgs && pkgs.names.length === 0;
   return (
@@ -33,6 +35,8 @@ export function Packages({ busy, fetchingIndex, runOpam, version }: Props) {
       <div className="side-title">
         <span>PACKAGES</span>
         <span className="side-actions">
+          <span className={requestedOnly ? "on" : ""} title={requestedOnly ? "Show all the installed packages" : "Show only the packages you installed"}
+            onClick={() => setRequestedOnly(!requestedOnly)}><ListFilter size={15} /></span>
           <RefreshCw size={14} onClick={() => !busy && !fetchingIndex && runOpam(["update"]).then(refresh)} />
         </span>
       </div>
@@ -50,7 +54,7 @@ export function Packages({ busy, fetchingIndex, runOpam, version }: Props) {
       ) : (
         <>
           <input className="pkg-search" placeholder="Search opam packages" value={query} onChange={(e) => setQuery(e.target.value)} />
-          {!query && <div className="pkg-hint">Installed packages. Type to search the {pkgs?.names.length ?? 0} packages of opam-repository.</div>}
+          {!query && <div className="pkg-hint">{requestedOnly ? "Packages you installed, without their dependencies" : "Installed packages"}. Type to search the {pkgs?.names.length ?? 0} packages of opam-repository.</div>}
         </>
       )}
       <div className="pkg-list">

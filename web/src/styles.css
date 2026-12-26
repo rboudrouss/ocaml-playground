@@ -119,6 +119,7 @@ body.dragging iframe, body.dragging .xterm { pointer-events: none; }
 .side-actions { display: flex; gap: 8px; }
 .side-actions > span { cursor: pointer; display: flex; }
 .side-actions > span:hover { color: var(--fg); }
+.side-actions > span.on { color: var(--accent); }
 .tree { overflow: auto; flex: 1; }
 .tree-row { display: flex; align-items: center; gap: 4px; height: 22px; cursor: pointer; white-space: nowrap; padding-right: 6px; outline: none; }
 .tree-row:hover { background: var(--hover); }
