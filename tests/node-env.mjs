@@ -8,7 +8,9 @@ const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const out = process.env.OW_OUT || path.join(root, 'out');
 
 export async function load(name) {
-  const factory = (await import(path.join(out, 'wasm', name + '.js'))).default;
+  const create = (await import(path.join(out, 'wasm', name + '.js'))).default;
+  // ocaml-emcc's node_stack.js leaves one per instance, which keeps the instance alive
+  const factory = (opts) => create(opts).finally(() => process.removeAllListeners('uncaughtException'));
   const module = await WebAssembly.compile(fs.readFileSync(path.join(out, 'wasm', name + '.wasm')));
   return { factory, module };
 }
