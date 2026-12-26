@@ -48,6 +48,15 @@ loop.signal(2);
 const lcode = await Promise.race([loop.done, sleep(10000).then(() => 'timeout')]);
 check('SIGINT ends a program without handler', lcode === -2, String(lcode));
 
+writeTree(k.rootFS, '/work/sig', { 'long.ml': Array.from({ length: 60000 }, (_, i) => `let f${i} l = List.map (fun x -> x + ${i}) l\n`).join('') });
+const compiler = await k.run(['ocamlc', '-c', 'long.ml'], { cwd: '/work/sig', env: defaultEnv });
+await sleep(300);
+const during = await run(k, ['sh', '-c', 'echo meanwhile']);
+check('another process runs during a compilation', during.out === 'meanwhile\n' && compiler.status === null, JSON.stringify(during));
+compiler.signal(2);
+const ccode = await Promise.race([compiler.done, sleep(10000).then(() => 'timeout')]);
+check('SIGINT ends a compilation', ccode === -2, String(ccode));
+
 const parent = await k.run(['sh', '-c', './loop.byte > /dev/null; echo resumed > /work/sig/after'], { cwd: '/work/sig', env: defaultEnv });
 await until(() => [...parent.children].some((c) => c.status === null));
 await sleep(300);

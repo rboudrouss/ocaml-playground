@@ -1,7 +1,7 @@
 // the kernel's programs and the base images: served path -> file, relative to the repository.
 // Those of the wasm32 build (make compat) are served under wasm32/
-const programs = ['ocamlrun', 'chost', 'dune', 'opam', 'ocamllsp', 'ocamlyacc', 'make', 'sed', 'gawk', 'coreutils',
-  'grep', 'diff', 'cmp', 'find', 'xargs', 'dash', 'clang', 'lld', 'llvm-ar'];
+const programs = ['ocamlrun', 'chost', 'dune', 'opam', 'ocamllsp', 'ocamlc', 'ocamldep', 'ocamlyacc', 'make', 'sed',
+  'gawk', 'coreutils', 'grep', 'diff', 'cmp', 'find', 'xargs', 'dash', 'clang', 'lld', 'llvm-ar'];
 
 /** @type {Record<string, string>} */
 export const assets = {};

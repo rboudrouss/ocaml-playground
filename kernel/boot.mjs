@@ -9,6 +9,8 @@ export const programs = {
   dune: ['/opam/bin/dune'],
   opam: ['/opam/bin/opam'],
   ocamllsp: ['/opam/bin/ocamllsp'],
+  ocamlc: ['/opam/bin/ocamlc'],
+  ocamldep: ['/opam/bin/ocamldep'],
   ocamlyacc: ['/opam/bin/ocamlyacc'],
   make: ['/bin/make', '/usr/bin/make'],
   sed: ['/bin/sed', '/usr/bin/sed'],
